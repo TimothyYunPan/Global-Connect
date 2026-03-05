@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { Menu, X, ArrowLeftRight } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -31,6 +31,7 @@ export function SiteHeader() {
     signOut,
   } = useAppContext()
   const pathname = usePathname()
+  const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mentorProfilePath = mentorProfile?.mentorId ? `/mentor/${mentorProfile.mentorId}` : "/dashboard"
   const userDisplayName =
@@ -62,6 +63,26 @@ export function SiteHeader() {
   ]
 
   const navItems = userMode === "mentor" && isMentorSetup ? mentorNav : menteeNav
+
+  const handleModeSwitch = async (nextMode: "mentee" | "mentor") => {
+    const ok = await switchUserMode(nextMode)
+    if (!ok) {
+      toast.error(t("Failed to switch mode.", "切换模式失败。"))
+      return
+    }
+    if (nextMode === "mentee" && pathname.startsWith("/mentor/")) {
+      router.push("/discover")
+    }
+  }
+
+  const handleSignOut = async () => {
+    try {
+      await signOut()
+      router.push("/sign-out")
+    } catch {
+      toast.error(t("Failed to sign out.", "退出登录失败。"))
+    }
+  }
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-sm supports-[backdrop-filter]:bg-background/80">
@@ -98,10 +119,7 @@ export function SiteHeader() {
             <button
               onClick={async () => {
                 const nextMode = userMode === "mentee" ? "mentor" : "mentee"
-                const ok = await switchUserMode(nextMode)
-                if (!ok) {
-                  toast.error(t("Failed to switch mode.", "切换模式失败。"))
-                }
+                await handleModeSwitch(nextMode)
               }}
               className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -151,14 +169,7 @@ export function SiteHeader() {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={async () => {
-                    try {
-                      await signOut()
-                      toast.success(t("Signed out.", "已退出登录。"))
-                    } catch {
-                      toast.error(t("Failed to sign out.", "退出登录失败。"))
-                    }
-                  }}
+                  onClick={handleSignOut}
                 >
                   {t("Sign out", "退出")}
                 </DropdownMenuItem>
@@ -208,14 +219,7 @@ export function SiteHeader() {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={async () => {
-                    try {
-                      await signOut()
-                      toast.success(t("Signed out.", "已退出登录。"))
-                    } catch {
-                      toast.error(t("Failed to sign out.", "退出登录失败。"))
-                    }
-                  }}
+                  onClick={handleSignOut}
                 >
                   {t("Sign out", "退出")}
                 </DropdownMenuItem>
@@ -265,10 +269,7 @@ export function SiteHeader() {
                 onClick={async () => {
                   setMobileMenuOpen(false)
                   const nextMode = userMode === "mentee" ? "mentor" : "mentee"
-                  const ok = await switchUserMode(nextMode)
-                  if (!ok) {
-                    toast.error(t("Failed to switch mode.", "切换模式失败。"))
-                  }
+                  await handleModeSwitch(nextMode)
                 }}
                 className="flex items-center gap-1.5 rounded-sm px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
@@ -313,12 +314,7 @@ export function SiteHeader() {
                 <button
                   onClick={async () => {
                     setMobileMenuOpen(false)
-                    try {
-                      await signOut()
-                      toast.success(t("Signed out.", "已退出登录。"))
-                    } catch {
-                      toast.error(t("Failed to sign out.", "退出登录失败。"))
-                    }
+                    await handleSignOut()
                   }}
                   className="rounded-sm px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
                 >
