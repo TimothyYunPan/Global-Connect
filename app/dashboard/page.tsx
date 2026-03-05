@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Settings2,
 } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -23,6 +24,13 @@ import { useAppContext } from "@/components/app-providers"
 import { useI18n } from "@/lib/i18n"
 import { appointments as fallbackAppointments, type Appointment } from "@/lib/data"
 import { cn } from "@/lib/utils"
+
+interface DashboardMetrics {
+  pending: number
+  confirmed: number
+  completed: number
+  cancelled: number
+}
 
 // -------------------------------------------------------------------
 // Shared status badge
@@ -46,7 +54,13 @@ function StatusBadge({ status }: { status: Appointment["status"] }) {
 // -------------------------------------------------------------------
 // Appointment row
 // -------------------------------------------------------------------
-function AppointmentRow({ appointment }: { appointment: Appointment }) {
+function AppointmentRow({
+  appointment,
+  onCancel,
+}: {
+  appointment: Appointment
+  onCancel?: (appointmentId: string) => void
+}) {
   const { t } = useI18n()
   const initials = appointment.mentorName.split(" ").map((n) => n[0]).join("").slice(0, 2)
 
@@ -95,7 +109,12 @@ function AppointmentRow({ appointment }: { appointment: Appointment }) {
           </div>
         )}
         {appointment.status === "pending" && appointment.type === "sent" && (
-          <Button size="sm" variant="outline" className="text-xs h-7 border-border">
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-xs h-7 border-border"
+            onClick={() => onCancel?.(appointment.id)}
+          >
             {t("Cancel", "取消")}
           </Button>
         )}
@@ -107,7 +126,13 @@ function AppointmentRow({ appointment }: { appointment: Appointment }) {
 // -------------------------------------------------------------------
 // Mentee Dashboard Content
 // -------------------------------------------------------------------
-function MenteeDashboard({ appointments }: { appointments: Appointment[] }) {
+function MenteeDashboard({
+  appointments,
+  onCancelAppointment,
+}: {
+  appointments: Appointment[]
+  onCancelAppointment: (appointmentId: string) => void
+}) {
   const { t } = useI18n()
   const [tab, setTab] = useState<"sent" | "received">("sent")
 
@@ -163,7 +188,7 @@ function MenteeDashboard({ appointments }: { appointments: Appointment[] }) {
       {current.length > 0 ? (
         <div className="divide-y divide-border">
           {current.map((apt) => (
-            <AppointmentRow key={apt.id} appointment={apt} />
+            <AppointmentRow key={apt.id} appointment={apt} onCancel={onCancelAppointment} />
           ))}
         </div>
       ) : (
@@ -173,14 +198,11 @@ function MenteeDashboard({ appointments }: { appointments: Appointment[] }) {
               ? t("No sent requests yet.", "暂无发送的请求。")
               : t("No received requests yet.", "暂无收到的请求。")}
           </p>
-          {tab === "sent" && (
-            <Link
-              href="/discover"
-              className="mt-2 text-sm text-foreground underline underline-offset-4"
-            >
-              {t("Discover mentors", "发现导师")}
+          <Button asChild variant="outline" className="mt-4 border-border">
+            <Link href="/discover">
+              {t("Find your first mentor", "寻找你的第一位导师")}
             </Link>
-          )}
+          </Button>
         </div>
       )}
     </div>
@@ -354,8 +376,14 @@ function MentorDashboard({ appointments }: { appointments: Appointment[] }) {
 // -------------------------------------------------------------------
 export default function DashboardPage() {
   const { t } = useI18n()
-  const { userMode, setUserMode, isMentorSetup, mentorProfile } = useAppContext()
+  const { userMode, setUserMode, isMentorSetup, mentorProfile, authUser, authLoading } = useAppContext()
   const [appointments, setAppointments] = useState<Appointment[]>(fallbackAppointments)
+  const [metrics, setMetrics] = useState<DashboardMetrics>({
+    pending: 0,
+    confirmed: 0,
+    completed: 0,
+    cancelled: 0,
+  })
   const mentorProfilePath = mentorProfile?.mentorId ? `/mentor/${mentorProfile.mentorId}` : "/dashboard"
 
   useEffect(() => {
@@ -363,13 +391,32 @@ export default function DashboardPage() {
     async function loadAppointments() {
       try {
         const res = await fetch("/api/appointments")
-        if (!res.ok) return
+        if (!res.ok) {
+          setAppointments([])
+          return
+        }
         const data = await res.json()
-        if (mounted && Array.isArray(data.appointments) && data.appointments.length > 0) {
+        if (mounted && Array.isArray(data.appointments)) {
           setAppointments(data.appointments)
+          if (data.metrics) {
+            setMetrics({
+              pending: Number(data.metrics.pending ?? 0),
+              confirmed: Number(data.metrics.confirmed ?? 0),
+              completed: Number(data.metrics.completed ?? 0),
+              cancelled: Number(data.metrics.cancelled ?? 0),
+            })
+          }
         }
       } catch {
-        // Keep fallback data when API is unavailable.
+        if (mounted) {
+          setAppointments([])
+          setMetrics({
+            pending: 0,
+            confirmed: 0,
+            completed: 0,
+            cancelled: 0,
+          })
+        }
       }
     }
     loadAppointments()
@@ -379,6 +426,55 @@ export default function DashboardPage() {
   }, [])
 
   const currentRole = userMode === "mentor" && isMentorSetup ? "mentor" : "mentee"
+
+  const handleCancelAppointment = useCallback(async (appointmentId: string) => {
+    const previousAppointments = appointments
+    const previousMetrics = metrics
+
+    setAppointments((prev) =>
+      prev.map((apt) => (apt.id === appointmentId ? { ...apt, status: "cancelled" } : apt))
+    )
+    setMetrics((prev) => ({
+      ...prev,
+      pending: Math.max(0, prev.pending - 1),
+      cancelled: prev.cancelled + 1,
+    }))
+
+    try {
+      const res = await fetch(`/api/appointments/${appointmentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "cancelled" }),
+      })
+      if (!res.ok) {
+        throw new Error("Failed to cancel appointment.")
+      }
+      toast.success(t("Appointment cancelled.", "预约已取消。"))
+    } catch {
+      setAppointments(previousAppointments)
+      setMetrics(previousMetrics)
+      toast.error(t("Failed to cancel appointment.", "取消预约失败。"))
+    }
+  }, [appointments, metrics, t])
+
+  if (!authLoading && !authUser) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-20 text-center">
+        <h1 className="text-2xl font-semibold text-foreground">
+          {t("Sign in required", "需要登录")}
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {t("Please sign in to access your dashboard.", "请先登录后再访问控制台。")}
+        </p>
+        <Link
+          href="/login"
+          className="mt-6 inline-flex text-sm font-medium text-foreground underline underline-offset-4"
+        >
+          {t("Go to Login", "前往登录")}
+        </Link>
+      </div>
+    )
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 lg:px-8">
@@ -455,19 +551,19 @@ export default function DashboardPage() {
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">{t("Pending", "待处理")}</span>
                   <span className="font-medium text-foreground tabular-nums">
-                    {appointments.filter((a) => a.status === "pending").length}
+                    {metrics.pending}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">{t("Confirmed", "已确认")}</span>
                   <span className="font-medium text-foreground tabular-nums">
-                    {appointments.filter((a) => a.status === "confirmed").length}
+                    {metrics.confirmed}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">{t("Completed", "已完成")}</span>
                   <span className="font-medium text-foreground tabular-nums">
-                    {appointments.filter((a) => a.status === "completed").length}
+                    {metrics.completed}
                   </span>
                 </div>
               </div>
@@ -522,7 +618,7 @@ export default function DashboardPage() {
           {currentRole === "mentor" ? (
             <MentorDashboard appointments={appointments} />
           ) : (
-            <MenteeDashboard appointments={appointments} />
+            <MenteeDashboard appointments={appointments} onCancelAppointment={handleCancelAppointment} />
           )}
         </div>
       </div>

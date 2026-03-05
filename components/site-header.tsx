@@ -3,7 +3,16 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Menu, X, ArrowLeftRight } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { useI18n } from "@/lib/i18n"
 import { useAppContext } from "@/components/app-providers"
 import { cn } from "@/lib/utils"
@@ -11,10 +20,34 @@ import { useState } from "react"
 
 export function SiteHeader() {
   const { locale, setLocale, t } = useI18n()
-  const { userMode, setUserMode, isMentorSetup, setMentorModalOpen, mentorProfile } = useAppContext()
+  const {
+    userMode,
+    setUserMode,
+    isMentorSetup,
+    setMentorModalOpen,
+    mentorProfile,
+    authUser,
+    authLoading,
+    signOut,
+  } = useAppContext()
   const pathname = usePathname()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const mentorProfilePath = mentorProfile?.mentorId ? `/mentor/${mentorProfile.mentorId}` : "/dashboard"
+  const userDisplayName =
+    (authUser?.user_metadata?.full_name as string | undefined) ??
+    (authUser?.user_metadata?.name as string | undefined) ??
+    authUser?.email ??
+    "User"
+  const userAvatarUrl =
+    (authUser?.user_metadata?.avatar_url as string | undefined) ??
+    (authUser?.user_metadata?.picture as string | undefined) ??
+    ""
+  const userInitials = userDisplayName
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
 
   const menteeNav = [
     { href: "/", label: t("Home", "首页") },
@@ -72,12 +105,59 @@ export function SiteHeader() {
                 : t("Switch to Mentee", "切换到学员")}
             </button>
           ) : (
-            <button
-              onClick={() => setMentorModalOpen(true)}
-              className="text-sm font-medium text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground transition-colors"
-            >
-              {t("Become a Mentor", "成为导师")}
-            </button>
+            <>
+              {authUser ? (
+                <button
+                  onClick={() => setMentorModalOpen(true)}
+                  className="text-sm font-medium text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground transition-colors"
+                >
+                  {t("Become a Mentor", "成为导师")}
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  className="text-sm font-medium text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground transition-colors"
+                >
+                  {t("Sign in", "登录")}
+                </Link>
+              )}
+            </>
+          )}
+
+          {!authLoading && authUser && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring">
+                  <Avatar className="h-8 w-8 border border-border">
+                    <AvatarImage src={userAvatarUrl} alt={userDisplayName} />
+                    <AvatarFallback className="bg-secondary text-xs font-medium text-foreground">
+                      {userInitials || "AL"}
+                    </AvatarFallback>
+                  </Avatar>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48 border-border">
+                <DropdownMenuItem asChild>
+                  <Link href="/profile">{t("Profile", "个人资料")}</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/dashboard">{t("Dashboard", "控制台")}</Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={async () => {
+                    try {
+                      await signOut()
+                      toast.success(t("Signed out.", "已退出登录。"))
+                    } catch {
+                      toast.error(t("Failed to sign out.", "退出登录失败。"))
+                    }
+                  }}
+                >
+                  {t("Sign out", "退出")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
 
           {/* Language toggle */}
@@ -153,15 +233,53 @@ export function SiteHeader() {
                   : t("Switch to Mentee", "切换到学员")}
               </button>
             ) : (
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false)
-                  setMentorModalOpen(true)
+              <>
+                {authUser ? (
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false)
+                      setMentorModalOpen(true)
+                    }}
+                    className="px-3 py-2 text-left text-sm font-medium text-foreground underline underline-offset-4"
+                  >
+                    {t("Become a Mentor", "成为导师")}
+                  </button>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="px-3 py-2 text-left text-sm font-medium text-foreground underline underline-offset-4"
+                  >
+                    {t("Sign in", "登录")}
+                  </Link>
+                )}
+              </>
+            )}
+
+            {!authLoading && authUser && (
+              <>
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-sm px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {t("Profile", "个人资料")}
+                </Link>
+                <button
+                  onClick={async () => {
+                    setMobileMenuOpen(false)
+                    try {
+                      await signOut()
+                    toast.success(t("Signed out.", "已退出登录。"))
+                  } catch {
+                    toast.error(t("Failed to sign out.", "退出登录失败。"))
+                  }
                 }}
-                className="px-3 py-2 text-left text-sm font-medium text-foreground underline underline-offset-4"
+                className="rounded-sm px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
-                {t("Become a Mentor", "成为导师")}
+                {t("Sign out", "退出")}
               </button>
+              </>
             )}
           </nav>
         </div>
