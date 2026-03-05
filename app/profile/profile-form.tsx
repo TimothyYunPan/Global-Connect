@@ -7,7 +7,12 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { updateProfileAction, type ProfileUpdateInput } from "./actions"
+import {
+  updateMenteeProfileAction,
+  updateProfileIdentityAction,
+  type MenteeProfileUpdateInput,
+  type ProfileUpdateInput,
+} from "./actions"
 
 interface ProfileFormProps {
   initialProfile: {
@@ -23,7 +28,8 @@ interface ProfileFormProps {
 
 export function ProfileForm({ initialProfile }: ProfileFormProps) {
   const [profile, setProfile] = useState(initialProfile)
-  const [isPending, startTransition] = useTransition()
+  const [isIdentityPending, startIdentityTransition] = useTransition()
+  const [isMenteePending, startMenteeTransition] = useTransition()
   const [optimisticProfile, setOptimisticProfile] = useOptimistic(profile, (_state, next: typeof profile) => next)
 
   const memberSince = useMemo(() => {
@@ -31,23 +37,39 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
     return new Date(optimisticProfile.createdAt).toLocaleDateString()
   }, [optimisticProfile.createdAt])
 
-  const saveProfile = (next: typeof profile) => {
+  const saveIdentity = (next: typeof profile) => {
     const payload: ProfileUpdateInput = {
       fullName: next.fullName,
-      bio: next.bio,
       preferredLanguage: next.preferredLanguage,
+    }
+
+    startIdentityTransition(async () => {
+      setOptimisticProfile(next)
+      try {
+        await updateProfileIdentityAction(payload)
+        setProfile(next)
+        toast.success("Identity updated")
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Failed to update identity")
+      }
+    })
+  }
+
+  const saveMenteeProfile = (next: typeof profile) => {
+    const payload: MenteeProfileUpdateInput = {
+      bio: next.bio,
       pathwayOrigin: next.pathwayOrigin,
       pathwayDestination: next.pathwayDestination,
     }
 
-    startTransition(async () => {
+    startMenteeTransition(async () => {
       setOptimisticProfile(next)
       try {
-        await updateProfileAction(payload)
+        await updateMenteeProfileAction(payload)
         setProfile(next)
-        toast.success("Profile updated")
+        toast.success("Mentee profile updated")
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to update profile")
+        toast.error(error instanceof Error ? error.message : "Failed to update mentee profile")
       }
     })
   }
@@ -69,15 +91,6 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
             />
           </div>
           <div>
-            <Label htmlFor="bio">Bio</Label>
-            <Textarea
-              id="bio"
-              value={optimisticProfile.bio}
-              onChange={(e) => setProfile((prev) => ({ ...prev, bio: e.target.value }))}
-              rows={4}
-            />
-          </div>
-          <div>
             <Label htmlFor="language">Language</Label>
             <select
               id="language"
@@ -95,6 +108,11 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
             </select>
           </div>
         </CardContent>
+        <div className="px-6 pb-6">
+          <Button onClick={() => saveIdentity(profile)} disabled={isIdentityPending}>
+            {isIdentityPending ? "Saving..." : "Save Identity"}
+          </Button>
+        </div>
       </Card>
 
       <Card className="border-border">
@@ -120,6 +138,15 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
           <CardDescription>Set your origin and destination countries.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
+          <div className="md:col-span-2">
+            <Label htmlFor="bio">Mentee Bio</Label>
+            <Textarea
+              id="bio"
+              value={optimisticProfile.bio}
+              onChange={(e) => setProfile((prev) => ({ ...prev, bio: e.target.value }))}
+              rows={4}
+            />
+          </div>
           <div>
             <Label htmlFor="origin">Origin</Label>
             <Input
@@ -139,13 +166,12 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
             />
           </div>
         </CardContent>
+        <div className="px-6 pb-6">
+          <Button onClick={() => saveMenteeProfile(profile)} disabled={isMenteePending}>
+            {isMenteePending ? "Saving..." : "Save Pathway / Mentee Bio"}
+          </Button>
+        </div>
       </Card>
-
-      <div className="flex justify-end">
-        <Button onClick={() => saveProfile(profile)} disabled={isPending}>
-          {isPending ? "Saving..." : "Save Profile"}
-        </Button>
-      </div>
     </div>
   )
 }

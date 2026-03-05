@@ -22,7 +22,7 @@ export function SiteHeader() {
   const { locale, setLocale, t } = useI18n()
   const {
     userMode,
-    setUserMode,
+    switchUserMode,
     isMentorSetup,
     setMentorModalOpen,
     mentorProfile,
@@ -96,7 +96,13 @@ export function SiteHeader() {
           {/* Mode toggle or Become a Mentor */}
           {isMentorSetup ? (
             <button
-              onClick={() => setUserMode(userMode === "mentee" ? "mentor" : "mentee")}
+              onClick={async () => {
+                const nextMode = userMode === "mentee" ? "mentor" : "mentee"
+                const ok = await switchUserMode(nextMode)
+                if (!ok) {
+                  toast.error(t("Failed to switch mode.", "切换模式失败。"))
+                }
+              }}
               className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeftRight className="h-3.5 w-3.5" />
@@ -181,6 +187,41 @@ export function SiteHeader() {
 
         {/* Mobile toggle (visible on small screens) */}
         <div className="flex items-center gap-2 md:hidden">
+          {!authLoading && authUser && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring">
+                  <Avatar className="h-8 w-8 border border-border">
+                    <AvatarImage src={userAvatarUrl} alt={userDisplayName} />
+                    <AvatarFallback className="bg-secondary text-xs font-medium text-foreground">
+                      {userInitials || "AL"}
+                    </AvatarFallback>
+                  </Avatar>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48 border-border">
+                <DropdownMenuItem asChild>
+                  <Link href="/profile">{t("Profile", "个人资料")}</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/dashboard">{t("Dashboard", "控制台")}</Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={async () => {
+                    try {
+                      await signOut()
+                      toast.success(t("Signed out.", "已退出登录。"))
+                    } catch {
+                      toast.error(t("Failed to sign out.", "退出登录失败。"))
+                    }
+                  }}
+                >
+                  {t("Sign out", "退出")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <button
             onClick={() => setLocale(locale === "en" ? "zh" : "en")}
             className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -221,9 +262,13 @@ export function SiteHeader() {
 
             {isMentorSetup ? (
               <button
-                onClick={() => {
+                onClick={async () => {
                   setMobileMenuOpen(false)
-                  setUserMode(userMode === "mentee" ? "mentor" : "mentee")
+                  const nextMode = userMode === "mentee" ? "mentor" : "mentee"
+                  const ok = await switchUserMode(nextMode)
+                  if (!ok) {
+                    toast.error(t("Failed to switch mode.", "切换模式失败。"))
+                  }
                 }}
                 className="flex items-center gap-1.5 rounded-sm px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
@@ -270,15 +315,15 @@ export function SiteHeader() {
                     setMobileMenuOpen(false)
                     try {
                       await signOut()
-                    toast.success(t("Signed out.", "已退出登录。"))
-                  } catch {
-                    toast.error(t("Failed to sign out.", "退出登录失败。"))
-                  }
-                }}
-                className="rounded-sm px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {t("Sign out", "退出")}
-              </button>
+                      toast.success(t("Signed out.", "已退出登录。"))
+                    } catch {
+                      toast.error(t("Failed to sign out.", "退出登录失败。"))
+                    }
+                  }}
+                  className="rounded-sm px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {t("Sign out", "退出")}
+                </button>
               </>
             )}
           </nav>

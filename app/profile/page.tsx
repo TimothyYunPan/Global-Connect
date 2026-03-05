@@ -12,11 +12,18 @@ export default async function ProfilePage() {
     redirect("/login")
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name,email,bio,preferred_language,pathway_origin,pathway_destination,created_at")
-    .eq("id", user.id)
-    .maybeSingle()
+  const [{ data: profile }, { data: menteeProfile }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("full_name,email,preferred_language,created_at")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("mentee_profiles")
+      .select("bio,pathway_origin,pathway_destination")
+      .eq("profile_id", user.id)
+      .maybeSingle(),
+  ])
 
   const initialProfile = {
     fullName:
@@ -25,10 +32,10 @@ export default async function ProfilePage() {
         (user.user_metadata?.name as string | undefined) ||
         ""),
     email: profile?.email ?? user.email ?? "",
-    bio: profile?.bio ?? "",
+    bio: menteeProfile?.bio ?? "",
     preferredLanguage: (profile?.preferred_language as "en" | "zh" | null) ?? "en",
-    pathwayOrigin: profile?.pathway_origin ?? "",
-    pathwayDestination: profile?.pathway_destination ?? "",
+    pathwayOrigin: menteeProfile?.pathway_origin ?? "",
+    pathwayDestination: menteeProfile?.pathway_destination ?? "",
     createdAt: profile?.created_at ?? user.created_at ?? "",
   }
 

@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react"
 import { Search, SlidersHorizontal, ArrowLeftRight } from "lucide-react"
+import { toast } from "sonner"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
@@ -14,7 +15,7 @@ import type { Mentor } from "@/lib/data"
 
 function MentorModeNotice() {
   const { t } = useI18n()
-  const { setUserMode } = useAppContext()
+  const { switchUserMode } = useAppContext()
 
   return (
     <div className="mx-auto max-w-lg px-4 py-32 text-center animate-in fade-in duration-300">
@@ -30,7 +31,12 @@ function MentorModeNotice() {
       <Button
         variant="outline"
         className="mt-6 gap-2 border-border"
-        onClick={() => setUserMode("mentee")}
+        onClick={async () => {
+          const ok = await switchUserMode("mentee")
+          if (!ok) {
+            toast.error(t("Failed to switch mode.", "切换模式失败。"))
+          }
+        }}
       >
         <ArrowLeftRight className="h-3.5 w-3.5" />
         {t("Switch to Mentee", "切换到学员")}

@@ -13,10 +13,26 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
+  const { data: menteeProfile, error: menteeError } = await supabase
+    .from("mentee_profiles")
+    .select("id")
+    .eq("profile_id", user.id)
+    .maybeSingle()
+
+  if (menteeError) {
+    return NextResponse.json({ error: menteeError.message }, { status: 500 })
+  }
+  if (!menteeProfile?.id) {
+    return NextResponse.json({
+      appointments: [],
+      metrics: { pending: 0, confirmed: 0, completed: 0, cancelled: 0 },
+    })
+  }
+
   const { data, error } = await supabase
     .from("appointments")
     .select("id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message")
-    .eq("mentee_profile_id", user.id)
+    .eq("mentee_journey_id", menteeProfile.id)
     .order("date", { ascending: true })
 
   if (error) {
@@ -49,7 +65,7 @@ export async function GET() {
     const { count } = await supabase
       .from("appointments")
       .select("id", { count: "exact", head: true })
-      .eq("mentee_profile_id", user.id)
+      .eq("mentee_journey_id", menteeProfile.id)
       .eq("status", status)
     return count ?? 0
   }

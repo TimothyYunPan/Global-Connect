@@ -1,4 +1,4 @@
-import { DESTINATIONS, ORIGINS, appointments as fallbackAppointments, mentors as fallbackMentors, type Appointment, type Mentor, type Milestone } from "@/lib/data"
+import { appointments as fallbackAppointments, mentors as fallbackMentors, type Appointment, type Mentor } from "@/lib/data"
 import { getSupabaseAdminClient } from "@/lib/supabase/admin"
 
 type MentorProfileRow = {
@@ -49,19 +49,6 @@ type MentorAvailabilityRow = {
   day: string
   slot_index: number
   is_available: boolean
-}
-
-interface CreateMentorOnboardingInput {
-  name: string
-  nameZh?: string
-  role: string
-  company: string
-  education?: string
-  origin: string
-  destination: string
-  timezone: string
-  milestones: Milestone[]
-  availability: Record<string, boolean[]>
 }
 
 function emptyAvailability() {
@@ -155,6 +142,7 @@ export async function fetchMentorsFromDatabase(limit?: number): Promise<Mentor[]
   let mentorsQuery = supabase
     .from("mentor_profiles")
     .select("id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,profiles!inner(full_name,full_name_zh,bio,bio_zh)")
+    .eq("is_active", true)
     .order("sessions_count", { ascending: false })
 
   if (typeof limit === "number") {
@@ -240,107 +228,4 @@ export async function fetchAppointmentsFromDatabase(): Promise<Appointment[]> {
     type: row.type,
     message: row.message ?? "",
   })) as Appointment[]
-}
-
-export async function createMentorFromOnboarding(input: CreateMentorOnboardingInput) {
-  const supabase = getSupabaseAdminClient()
-  if (!supabase) {
-    throw new Error("Supabase server client is not configured.")
-  }
-
-  const origin = ORIGINS.find((o) => o.label === input.origin)
-  const destination = DESTINATIONS.find((d) => d.label === input.destination)
-
-  if (!origin || !destination) {
-    throw new Error("Origin or destination is invalid.")
-  }
-
-  const { data: profileData, error: profileError } = await supabase
-    .from("profiles")
-    .insert({
-      full_name: input.name,
-      full_name_zh: input.nameZh ?? input.name,
-      role_type: "mentor",
-      bio: "",
-      bio_zh: "",
-    })
-    .select("id")
-    .single()
-
-  if (profileError || !profileData) {
-    throw new Error(profileError?.message ?? "Failed to create profile.")
-  }
-
-  const { data: mentorData, error: mentorError } = await supabase
-    .from("mentor_profiles")
-    .insert({
-      profile_id: profileData.id,
-      title: input.role,
-      title_zh: input.role,
-      company: input.company,
-      origin: input.origin,
-      origin_flag: origin.flag,
-      destination: input.destination,
-      destination_flag: destination.flag,
-      industry: "Tech",
-      timezone: input.timezone,
-      rating: 0,
-      sessions_count: 0,
-      is_active: true,
-      is_verified: false,
-    })
-    .select("id")
-    .single()
-
-  if (mentorError || !mentorData) {
-    throw new Error(mentorError?.message ?? "Failed to create mentor profile.")
-  }
-
-  if (input.milestones.length > 0) {
-    const { error: milestonesError } = await supabase
-      .from("mentor_milestones")
-      .insert(
-        input.milestones.map((m, i) => ({
-          mentor_profile_id: mentorData.id,
-          sort_order: i,
-          type: m.type,
-          label: m.label,
-          flag: m.flag ?? null,
-          year: m.year ?? null,
-        }))
-      )
-
-    if (milestonesError) {
-      throw new Error(milestonesError.message)
-    }
-  }
-
-  const availabilityRows = Object.entries(input.availability).flatMap(([day, slots]) =>
-    slots.map((isAvailable, slotIndex) => ({
-      mentor_profile_id: mentorData.id,
-      day,
-      slot_index: slotIndex,
-      is_available: isAvailable,
-    }))
-  )
-
-  if (availabilityRows.length > 0) {
-    const { error: availabilityError } = await supabase
-      .from("mentor_availability_slots")
-      .insert(availabilityRows)
-
-    if (availabilityError) {
-      throw new Error(availabilityError.message)
-    }
-  }
-
-  if (input.education) {
-    await supabase.from("mentor_tags").insert({
-      mentor_profile_id: mentorData.id,
-      tag: "Education",
-      tag_zh: "教育经历",
-    })
-  }
-
-  return { mentorId: mentorData.id, profileId: profileData.id }
 }

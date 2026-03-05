@@ -255,7 +255,7 @@ export function BecomeMentorModal() {
     if (step === 1) {
       if (path === "linkedin") return imported
       // manual: require name, role, origin, destination at minimum
-      return !!(profile.name && profile.role && profile.origin && profile.destination)
+      return !!(profile.name && profile.role && profile.company && profile.origin && profile.destination)
     }
     return true
   }

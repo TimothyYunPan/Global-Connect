@@ -5,13 +5,16 @@ import { createServerSupabaseClient } from "@/lib/supabase/server"
 
 export interface ProfileUpdateInput {
   fullName: string
-  bio: string
   preferredLanguage: "en" | "zh"
+}
+
+export interface MenteeProfileUpdateInput {
+  bio: string
   pathwayOrigin: string
   pathwayDestination: string
 }
 
-export async function updateProfileAction(input: ProfileUpdateInput) {
+export async function updateProfileIdentityAction(input: ProfileUpdateInput) {
   const supabase = await createServerSupabaseClient()
   const {
     data: { user },
@@ -24,20 +27,49 @@ export async function updateProfileAction(input: ProfileUpdateInput) {
 
   const { error } = await supabase
     .from("profiles")
-    .update({
+    .upsert({
+      id: user.id,
+      email: user.email ?? null,
       full_name: input.fullName,
-      bio: input.bio,
       preferred_language: input.preferredLanguage,
-      pathway_origin: input.pathwayOrigin,
-      pathway_destination: input.pathwayDestination,
       updated_at: new Date().toISOString(),
-    })
-    .eq("id", user.id)
+    }, { onConflict: "id" })
 
   if (error) {
     throw new Error(error.message)
   }
 
   revalidatePath("/profile")
+  revalidatePath("/dashboard")
+  return { success: true }
+}
+
+export async function updateMenteeProfileAction(input: MenteeProfileUpdateInput) {
+  const supabase = await createServerSupabaseClient()
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser()
+
+  if (authError || !user) {
+    throw new Error("Unauthorized")
+  }
+
+  const { error } = await supabase
+    .from("mentee_profiles")
+    .upsert({
+      profile_id: user.id,
+      bio: input.bio,
+      pathway_origin: input.pathwayOrigin,
+      pathway_destination: input.pathwayDestination,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "profile_id" })
+
+  if (error) {
+    throw new Error(error.message)
+  }
+
+  revalidatePath("/profile")
+  revalidatePath("/dashboard")
   return { success: true }
 }

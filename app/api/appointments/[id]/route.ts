@@ -16,6 +16,19 @@ export async function PATCH(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
+  const { data: menteeProfile, error: menteeError } = await supabase
+    .from("mentee_profiles")
+    .select("id")
+    .eq("profile_id", user.id)
+    .maybeSingle()
+
+  if (menteeError) {
+    return NextResponse.json({ error: menteeError.message }, { status: 500 })
+  }
+  if (!menteeProfile?.id) {
+    return NextResponse.json({ error: "Mentee profile not found." }, { status: 404 })
+  }
+
   const body = (await request.json().catch(() => ({}))) as {
     status?: "pending" | "confirmed" | "completed" | "cancelled"
   }
@@ -27,7 +40,7 @@ export async function PATCH(
     .from("appointments")
     .update({ status: body.status })
     .eq("id", id)
-    .eq("mentee_profile_id", user.id)
+    .eq("mentee_journey_id", menteeProfile.id)
     .select("id,status")
     .maybeSingle()
 

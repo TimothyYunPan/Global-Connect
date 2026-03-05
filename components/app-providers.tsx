@@ -25,6 +25,7 @@ interface AppContextType {
   setMentorModalOpen: (open: boolean) => void
   userMode: UserMode
   setUserMode: (mode: UserMode) => void
+  switchUserMode: (mode: UserMode) => Promise<boolean>
   isMentorSetup: boolean
   mentorProfile: MentorProfile | null
   completeMentorSetup: (profile: MentorProfile) => void
@@ -38,6 +39,7 @@ const AppContext = createContext<AppContextType>({
   setMentorModalOpen: () => {},
   userMode: "mentee",
   setUserMode: () => {},
+  switchUserMode: async () => false,
   isMentorSetup: false,
   mentorProfile: null,
   completeMentorSetup: () => {},
@@ -71,6 +73,73 @@ export function AppProviders({ children }: { children: ReactNode }) {
     setUserMode("mentor")
   }, [])
 
+  const switchUserMode = useCallback(async (mode: UserMode) => {
+    if (!supabase) {
+      setUserMode(mode)
+      return true
+    }
+
+    if (!authUser || !isMentorSetup) {
+      setUserMode(mode)
+      return true
+    }
+
+    const nextActive = mode === "mentor"
+    const { error } = await supabase
+      .from("mentor_profiles")
+      .update({
+        is_active: nextActive,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("profile_id", authUser.id)
+
+    if (error) {
+      return false
+    }
+
+    setUserMode(mode)
+    return true
+  }, [authUser, isMentorSetup, supabase])
+
+  const hydrateMentorState = useCallback(async (user: User | null) => {
+    if (!supabase || !user) {
+      setIsMentorSetup(false)
+      setMentorProfile(null)
+      return
+    }
+
+    const [{ data: mentor }, { data: profile }] = await Promise.all([
+      supabase
+        .from("mentor_profiles")
+        .select("id,title,company,origin,destination,is_active")
+        .eq("profile_id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .maybeSingle(),
+    ])
+
+    if (mentor?.id) {
+      setMentorProfile({
+        mentorId: mentor.id,
+        name: profile?.full_name || user.email || "Mentor",
+        role: mentor.title || "",
+        company: mentor.company || "",
+        education: "",
+        originCountry: mentor.origin || "",
+        destinationCountry: mentor.destination || "",
+      })
+      setIsMentorSetup(true)
+      setUserMode(mentor.is_active ? "mentor" : "mentee")
+    } else {
+      setIsMentorSetup(false)
+      setMentorProfile(null)
+      setUserMode("mentee")
+    }
+  }, [supabase])
+
   useEffect(() => {
     if (!supabase) {
       setAuthLoading(false)
@@ -78,16 +147,20 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }
 
     let mounted = true
-    supabase.auth.getSession().then(({ data }: { data: { session: Session | null } }) => {
+    supabase.auth.getSession().then(async ({ data }: { data: { session: Session | null } }) => {
       if (!mounted) return
-      setAuthUser(data.session?.user ?? null)
+      const user = data.session?.user ?? null
+      setAuthUser(user)
+      await hydrateMentorState(user)
       setAuthLoading(false)
     })
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
-      setAuthUser(session?.user ?? null)
+    } = supabase.auth.onAuthStateChange(async (_event: AuthChangeEvent, session: Session | null) => {
+      const user = session?.user ?? null
+      setAuthUser(user)
+      await hydrateMentorState(user)
       setAuthLoading(false)
     })
 
@@ -95,7 +168,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [supabase])
+  }, [supabase, hydrateMentorState])
 
   const signOut = useCallback(async () => {
     if (!supabase) return
@@ -112,6 +185,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
           setMentorModalOpen,
           userMode,
           setUserMode,
+          switchUserMode,
           isMentorSetup,
           mentorProfile,
           completeMentorSetup,

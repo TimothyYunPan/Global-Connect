@@ -1,23 +1,80 @@
-insert into profiles (id, full_name, full_name_zh, role_type, bio, bio_zh)
+begin;
+
+-- ---------------------------------------------------------
+-- 1) profiles (identity only)
+-- ---------------------------------------------------------
+insert into profiles (
+  id,
+  email,
+  full_name,
+  full_name_zh,
+  role_type,
+  bio,
+  bio_zh,
+  preferred_language
+)
 values
   (
     '11111111-1111-1111-1111-111111111111',
+    'weilin@example.com',
     'Wei-Lin Chen',
     '陈伟林',
     'mentor',
-    'I moved from Taipei to the Bay Area in 2015 after completing my MS at Stanford. I have navigated H-1B sponsorship and career pivots.',
-    '我于2015年从台北搬到湾区，在斯坦福大学完成硕士学位后进入科技行业。'
+    null,
+    null,
+    'en'
   ),
   (
     '22222222-2222-2222-2222-222222222222',
+    'meiling@example.com',
     'Mei-Ling Zhang',
     '张美玲',
     'mentor',
-    'Born in Shanghai, studied at the Royal College of Art in London, now designing collaborative tools.',
-    '出生于上海，在伦敦皇家艺术学院学习，现在从事协作工具设计。'
+    null,
+    null,
+    'en'
   )
-on conflict (id) do nothing;
+on conflict (id) do update
+set
+  email = excluded.email,
+  full_name = excluded.full_name,
+  full_name_zh = excluded.full_name_zh,
+  role_type = excluded.role_type,
+  preferred_language = excluded.preferred_language,
+  updated_at = now();
 
+-- ---------------------------------------------------------
+-- 2) mentee_profiles (mentee-specific bio/pathway)
+-- ---------------------------------------------------------
+insert into mentee_profiles (
+  profile_id,
+  bio,
+  pathway_origin,
+  pathway_destination
+)
+values
+  (
+    '11111111-1111-1111-1111-111111111111',
+    'I moved from Taipei to the Bay Area in 2015 after completing my MS at Stanford. I have navigated H-1B sponsorship and career pivots.',
+    'Taiwan',
+    'USA'
+  ),
+  (
+    '22222222-2222-2222-2222-222222222222',
+    'Born in Shanghai, studied at the Royal College of Art in London, now designing collaborative tools.',
+    'Mainland China',
+    'UK'
+  )
+on conflict (profile_id) do update
+set
+  bio = excluded.bio,
+  pathway_origin = excluded.pathway_origin,
+  pathway_destination = excluded.pathway_destination,
+  updated_at = now();
+
+-- ---------------------------------------------------------
+-- 3) mentor_profiles
+-- ---------------------------------------------------------
 insert into mentor_profiles (
   id,
   profile_id,
@@ -70,8 +127,26 @@ values
     true,
     true
   )
-on conflict (id) do nothing;
+on conflict (id) do update
+set
+  title = excluded.title,
+  title_zh = excluded.title_zh,
+  company = excluded.company,
+  origin = excluded.origin,
+  origin_flag = excluded.origin_flag,
+  destination = excluded.destination,
+  destination_flag = excluded.destination_flag,
+  industry = excluded.industry,
+  timezone = excluded.timezone,
+  rating = excluded.rating,
+  sessions_count = excluded.sessions_count,
+  is_active = excluded.is_active,
+  is_verified = excluded.is_verified,
+  updated_at = now();
 
+-- ---------------------------------------------------------
+-- 4) mentor_milestones
+-- ---------------------------------------------------------
 insert into mentor_milestones (mentor_profile_id, sort_order, type, label, flag, year)
 values
   ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 0, 'origin', 'Taipei, Taiwan', '🇹🇼', '2013'),
@@ -82,8 +157,16 @@ values
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 1, 'education', 'MA Design, RCA London', null, '2018'),
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 2, 'destination', 'London, UK', '🇬🇧', '2018'),
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 3, 'career', 'Product Designer @ Figma', null, '2021')
-on conflict (mentor_profile_id, sort_order) do nothing;
+on conflict (mentor_profile_id, sort_order) do update
+set
+  type = excluded.type,
+  label = excluded.label,
+  flag = excluded.flag,
+  year = excluded.year;
 
+-- ---------------------------------------------------------
+-- 5) mentor_languages
+-- ---------------------------------------------------------
 insert into mentor_languages (mentor_profile_id, language)
 values
   ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'Mandarin'),
@@ -92,6 +175,9 @@ values
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'English')
 on conflict (mentor_profile_id, language) do nothing;
 
+-- ---------------------------------------------------------
+-- 6) mentor_tags
+-- ---------------------------------------------------------
 insert into mentor_tags (mentor_profile_id, tag, tag_zh)
 values
   ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'H-1B Expert', 'H-1B 专家'),
@@ -100,8 +186,12 @@ values
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'UX/UI Design', 'UX/UI 设计'),
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'Portfolio Review', '作品集评审'),
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'UK Visa', '英国签证')
-on conflict (mentor_profile_id, tag) do nothing;
+on conflict (mentor_profile_id, tag) do update
+set tag_zh = excluded.tag_zh;
 
+-- ---------------------------------------------------------
+-- 7) mentor_availability_slots
+-- ---------------------------------------------------------
 insert into mentor_availability_slots (mentor_profile_id, day, slot_index, is_available)
 values
   ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'Mon', 0, true),
@@ -111,11 +201,17 @@ values
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'Tue', 1, true),
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'Wed', 3, true),
   ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'Fri', 6, true)
-on conflict (mentor_profile_id, day, slot_index) do nothing;
+on conflict (mentor_profile_id, day, slot_index) do update
+set is_available = excluded.is_available;
 
+-- ---------------------------------------------------------
+-- 8) appointments (NEW: mentee_journey_id)
+-- ---------------------------------------------------------
 insert into appointments (
   id,
   mentor_profile_id,
+  mentee_journey_id,
+  mentee_profile_id, -- legacy compatibility during transition
   mentor_display_name,
   mentor_display_name_zh,
   date,
@@ -128,6 +224,8 @@ values
   (
     'bbbbbbb1-bbbb-bbbb-bbbb-bbbbbbbbbbb1',
     'aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
+    (select id from mentee_profiles where profile_id = '22222222-2222-2222-2222-222222222222'),
+    '22222222-2222-2222-2222-222222222222',
     'Wei-Lin Chen',
     '陈伟林',
     '2026-03-10',
@@ -139,6 +237,8 @@ values
   (
     'bbbbbbb2-bbbb-bbbb-bbbb-bbbbbbbbbbb2',
     'aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2',
+    (select id from mentee_profiles where profile_id = '11111111-1111-1111-1111-111111111111'),
+    '11111111-1111-1111-1111-111111111111',
     'Mei-Ling Zhang',
     '张美玲',
     '2026-03-12',
@@ -147,4 +247,17 @@ values
     'sent',
     'Can you review my UX portfolio before my interview?'
   )
-on conflict (id) do nothing;
+on conflict (id) do update
+set
+  mentor_profile_id = excluded.mentor_profile_id,
+  mentee_journey_id = excluded.mentee_journey_id,
+  mentee_profile_id = excluded.mentee_profile_id,
+  mentor_display_name = excluded.mentor_display_name,
+  mentor_display_name_zh = excluded.mentor_display_name_zh,
+  date = excluded.date,
+  time_slot = excluded.time_slot,
+  status = excluded.status,
+  type = excluded.type,
+  message = excluded.message;
+
+commit;

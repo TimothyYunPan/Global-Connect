@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import type { PostgrestError } from "@supabase/supabase-js"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { DESTINATIONS, ORIGINS, type Milestone } from "@/lib/data"
 
@@ -27,7 +28,25 @@ function isValidPayload(payload: Partial<MentorOnboardingPayload>): payload is M
   return true
 }
 
+function logSupabaseError(
+  stage: string,
+  error: PostgrestError,
+  context?: { userId?: string; requestId?: string }
+) {
+  console.error("[onboarding][supabase]", {
+    stage,
+    userId: context?.userId ?? null,
+    requestId: context?.requestId ?? null,
+    message: error.message,
+    code: error.code ?? null,
+    details: error.details ?? null,
+    hint: error.hint ?? null,
+  })
+}
+
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID()
+
   try {
     const supabase = await createServerSupabaseClient()
     const {
@@ -36,6 +55,13 @@ export async function POST(request: Request) {
     } = await supabase.auth.getUser()
 
     if (authError || !user) {
+      if (authError) {
+        console.error("[onboarding][auth]", {
+          requestId,
+          message: authError.message,
+          status: authError.status ?? null,
+        })
+      }
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -63,8 +89,6 @@ export async function POST(request: Request) {
             user.user_metadata?.photo ??
             null,
           role_type: "mentor",
-          pathway_origin: payload.origin,
-          pathway_destination: payload.destination,
           preferred_language: "en",
           updated_at: new Date().toISOString(),
         },
@@ -72,7 +96,25 @@ export async function POST(request: Request) {
       )
 
     if (profileError) {
+      logSupabaseError("profiles.upsert", profileError, { userId: user.id, requestId })
       return NextResponse.json({ error: profileError.message }, { status: 500 })
+    }
+
+    const { error: menteeProfileError } = await supabase
+      .from("mentee_profiles")
+      .upsert(
+        {
+          profile_id: user.id,
+          pathway_origin: payload.origin,
+          pathway_destination: payload.destination,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "profile_id" }
+      )
+
+    if (menteeProfileError) {
+      logSupabaseError("mentee_profiles.upsert", menteeProfileError, { userId: user.id, requestId })
+      return NextResponse.json({ error: menteeProfileError.message }, { status: 500 })
     }
 
     const { data: mentorData, error: mentorError } = await supabase
@@ -97,6 +139,9 @@ export async function POST(request: Request) {
       .single()
 
     if (mentorError || !mentorData) {
+      if (mentorError) {
+        logSupabaseError("mentor_profiles.upsert", mentorError, { userId: user.id, requestId })
+      }
       return NextResponse.json({ error: mentorError?.message ?? "Failed to create mentor profile." }, { status: 500 })
     }
 
@@ -107,6 +152,7 @@ export async function POST(request: Request) {
       .delete()
       .eq("mentor_profile_id", mentorId)
     if (deleteMilestonesError) {
+      logSupabaseError("mentor_milestones.delete", deleteMilestonesError, { userId: user.id, requestId })
       return NextResponse.json({ error: deleteMilestonesError.message }, { status: 500 })
     }
 
@@ -122,6 +168,7 @@ export async function POST(request: Request) {
         }))
       )
       if (milestonesError) {
+        logSupabaseError("mentor_milestones.insert", milestonesError, { userId: user.id, requestId })
         return NextResponse.json({ error: milestonesError.message }, { status: 500 })
       }
     }
@@ -131,6 +178,7 @@ export async function POST(request: Request) {
       .delete()
       .eq("mentor_profile_id", mentorId)
     if (deleteAvailabilityError) {
+      logSupabaseError("mentor_availability_slots.delete", deleteAvailabilityError, { userId: user.id, requestId })
       return NextResponse.json({ error: deleteAvailabilityError.message }, { status: 500 })
     }
 
@@ -148,12 +196,17 @@ export async function POST(request: Request) {
         .from("mentor_availability_slots")
         .insert(availabilityRows)
       if (availabilityError) {
+        logSupabaseError("mentor_availability_slots.insert", availabilityError, { userId: user.id, requestId })
         return NextResponse.json({ error: availabilityError.message }, { status: 500 })
       }
     }
 
     return NextResponse.json({ success: true, mentorId, profileId: user.id }, { status: 201 })
   } catch (error) {
+    console.error("[onboarding][unexpected]", {
+      requestId,
+      message: error instanceof Error ? error.message : "unknown",
+    })
     const message = error instanceof Error ? error.message : "Failed to create mentor profile."
     return NextResponse.json({ error: message }, { status: 500 })
   }
