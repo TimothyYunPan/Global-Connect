@@ -8,7 +8,8 @@ export async function GET(request: Request) {
   const tokenHash = requestUrl.searchParams.get("token_hash")
   const type = requestUrl.searchParams.get("type")
   const next = requestUrl.searchParams.get("next") ?? "/dashboard"
-  const redirectTo = new URL(next, requestUrl.origin)
+  const safeNext = next.startsWith("/") ? next : "/dashboard"
+  const redirectTo = new URL(safeNext, requestUrl.origin)
 
   try {
     const supabase = await createServerSupabaseClient()

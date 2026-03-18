@@ -24,6 +24,7 @@ import { BecomeMentorModal } from "@/components/become-mentor-modal"
 import { AvailabilityGrid } from "@/components/availability-grid"
 import { useAppContext } from "@/components/app-providers"
 import { useI18n } from "@/lib/i18n"
+import type { Locale } from "@/lib/locale"
 import { appointments as fallbackAppointments, type Appointment } from "@/lib/data"
 import { cn } from "@/lib/utils"
 import { updateMenteeProfileAction } from "@/app/profile/actions"
@@ -39,7 +40,7 @@ interface SidebarIdentity {
   fullName: string
   roleType: "mentee" | "mentor"
   bio: string
-  preferredLanguage: "en" | "zh"
+  preferredLanguage: Locale
   pathwayOrigin: string
   pathwayDestination: string
 }
@@ -76,9 +77,11 @@ function StatusBadge({ status }: { status: Appointment["status"] }) {
 function AppointmentRow({
   appointment,
   onCancel,
+  onRespond,
 }: {
   appointment: Appointment
   onCancel?: (appointmentId: string) => void
+  onRespond?: (appointmentId: string, status: "confirmed" | "cancelled") => void
 }) {
   const { t } = useI18n()
   const initials = appointment.mentorName.split(" ").map((n) => n[0]).join("").slice(0, 2)
@@ -119,10 +122,19 @@ function AppointmentRow({
       <div className="shrink-0">
         {appointment.status === "pending" && appointment.type === "received" && (
           <div className="flex gap-2">
-            <Button size="sm" className="text-xs h-7">
+            <Button
+              size="sm"
+              className="text-xs h-7"
+              onClick={() => onRespond?.(appointment.id, "confirmed")}
+            >
               {t("Accept", "接受")}
             </Button>
-            <Button size="sm" variant="outline" className="text-xs h-7 border-border">
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-xs h-7 border-border"
+              onClick={() => onRespond?.(appointment.id, "cancelled")}
+            >
               {t("Decline", "拒绝")}
             </Button>
           </div>
@@ -231,15 +243,21 @@ function MenteeDashboard({
 // -------------------------------------------------------------------
 // Mentor Dashboard Content
 // -------------------------------------------------------------------
-function MentorDashboard({ appointments }: { appointments: Appointment[] }) {
+function MentorDashboard({
+  appointments,
+  onRespondAppointment,
+}: {
+  appointments: Appointment[]
+  onRespondAppointment: (appointmentId: string, status: "confirmed" | "cancelled") => void
+}) {
   const { t } = useI18n()
   const { mentorProfile } = useAppContext()
   const mentorProfilePath = mentorProfile?.mentorId ? `/mentor/${mentorProfile.mentorId}` : "/dashboard"
   const [section, setSection] = useState<"requests" | "upcoming" | "availability">("requests")
 
-  // Simulated data
-  const incomingRequests = appointments.filter((a) => a.type === "received" && a.status === "pending")
-  const upcomingSessions = appointments.filter((a) => a.status === "confirmed")
+  const mentorAppointments = appointments.filter((a) => a.type === "received")
+  const incomingRequests = mentorAppointments.filter((a) => a.status === "pending")
+  const upcomingSessions = mentorAppointments.filter((a) => a.status === "confirmed")
 
   const [availability, setAvailability] = useState<Record<string, boolean[]>>(() => {
     const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -302,7 +320,7 @@ function MentorDashboard({ appointments }: { appointments: Appointment[] }) {
         </div>
         <div className="rounded-lg border border-border p-4">
           <p className="text-2xl font-semibold tabular-nums text-foreground">
-            {appointments.filter((a) => a.status === "completed").length}
+            {mentorAppointments.filter((a) => a.status === "completed").length}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">{t("Completed", "已完成")}</p>
         </div>
@@ -338,7 +356,11 @@ function MentorDashboard({ appointments }: { appointments: Appointment[] }) {
           {incomingRequests.length > 0 ? (
             <div className="divide-y divide-border">
               {incomingRequests.map((apt) => (
-                <AppointmentRow key={apt.id} appointment={apt} />
+                <AppointmentRow
+                  key={apt.id}
+                  appointment={apt}
+                  onRespond={onRespondAppointment}
+                />
               ))}
             </div>
           ) : (
@@ -474,6 +496,46 @@ export default function DashboardClient({
       setAppointments(previousAppointments)
       setMetrics(previousMetrics)
       toast.error(t("Failed to cancel appointment.", "取消预约失败。"))
+    }
+  }, [appointments, metrics, t])
+
+  const handleRespondAppointment = useCallback(async (
+    appointmentId: string,
+    status: "confirmed" | "cancelled"
+  ) => {
+    const previousAppointments = appointments
+    const previousMetrics = metrics
+
+    setAppointments((prev) =>
+      prev.map((apt) => (apt.id === appointmentId ? { ...apt, status } : apt))
+    )
+
+    setMetrics((prev) => {
+      const nextPending = Math.max(0, prev.pending - 1)
+      if (status === "confirmed") {
+        return { ...prev, pending: nextPending, confirmed: prev.confirmed + 1 }
+      }
+      return { ...prev, pending: nextPending, cancelled: prev.cancelled + 1 }
+    })
+
+    try {
+      const res = await fetch(`/api/appointments/${appointmentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      })
+      if (!res.ok) {
+        throw new Error("Failed to update appointment status.")
+      }
+      toast.success(
+        status === "confirmed"
+          ? t("Appointment confirmed.", "预约已确认。")
+          : t("Appointment declined.", "预约已拒绝。")
+      )
+    } catch {
+      setAppointments(previousAppointments)
+      setMetrics(previousMetrics)
+      toast.error(t("Failed to update appointment status.", "更新预约状态失败。"))
     }
   }, [appointments, metrics, t])
 
@@ -716,7 +778,7 @@ export default function DashboardClient({
           )}
 
           {currentRole === "mentor" ? (
-            <MentorDashboard appointments={appointments} />
+            <MentorDashboard appointments={appointments} onRespondAppointment={handleRespondAppointment} />
           ) : (
             <MenteeDashboard appointments={appointments} onCancelAppointment={handleCancelAppointment} />
           )}

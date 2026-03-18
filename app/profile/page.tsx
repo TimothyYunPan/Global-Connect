@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { ProfileForm } from "./profile-form"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
+import { normalizeLocale } from "@/lib/locale"
 
 export default async function ProfilePage() {
   const supabase = await createServerSupabaseClient()
@@ -33,7 +34,7 @@ export default async function ProfilePage() {
         ""),
     email: profile?.email ?? user.email ?? "",
     bio: menteeProfile?.bio ?? "",
-    preferredLanguage: (profile?.preferred_language as "en" | "zh" | null) ?? "en",
+    preferredLanguage: normalizeLocale(profile?.preferred_language),
     pathwayOrigin: menteeProfile?.pathway_origin ?? "",
     pathwayDestination: menteeProfile?.pathway_destination ?? "",
     createdAt: profile?.created_at ?? user.created_at ?? "",
