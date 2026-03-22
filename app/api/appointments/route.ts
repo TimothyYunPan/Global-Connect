@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import type { Appointment } from "@/lib/data"
+import {
+  appointmentsListResponseSchema,
+  createAppointmentRequestSchema,
+  createAppointmentResponseSchema,
+} from "@/lib/server/dto/appointments-dto"
 
 const TIME_SLOTS = ["9AM", "10AM", "11AM", "12PM", "1PM", "2PM", "3PM", "4PM"]
 
@@ -25,10 +30,14 @@ export async function GET() {
     return NextResponse.json({ error: menteeError.message }, { status: 500 })
   }
   if (!menteeProfile?.id) {
-    return NextResponse.json({
+    const parsedEmptyResponse = appointmentsListResponseSchema.safeParse({
       appointments: [],
       metrics: { pending: 0, confirmed: 0, completed: 0, cancelled: 0 },
     })
+    if (!parsedEmptyResponse.success) {
+      return NextResponse.json({ error: "Invalid appointments response." }, { status: 500 })
+    }
+    return NextResponse.json(parsedEmptyResponse.data)
   }
 
   const [{ data: menteeRows, error: menteeAppointmentsError }, { data: mentorProfile, error: mentorProfileError }] =
@@ -138,10 +147,16 @@ export async function GET() {
     countByStatus("cancelled"),
   ])
 
-  return NextResponse.json({
+  const parsedResponse = appointmentsListResponseSchema.safeParse({
     appointments,
     metrics: { pending, confirmed, completed, cancelled },
   })
+
+  if (!parsedResponse.success) {
+    return NextResponse.json({ error: "Invalid appointments response." }, { status: 500 })
+  }
+
+  return NextResponse.json(parsedResponse.data)
 }
 
 export async function POST(request: Request) {
@@ -155,7 +170,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
+  const rawBody = (await request.json().catch(() => ({}))) as {
     mentorId?: string
     day?: string
     slotIndex?: number
@@ -163,14 +178,26 @@ export async function POST(request: Request) {
     message?: string
   }
 
-  if (!body.mentorId || !body.day || typeof body.slotIndex !== "number" || !body.date || !body.message?.trim()) {
+  if (!rawBody.mentorId || !rawBody.day || typeof rawBody.slotIndex !== "number" || !rawBody.date || !rawBody.message?.trim()) {
     return NextResponse.json({ error: "Missing required booking fields." }, { status: 400 })
   }
 
-  if (body.slotIndex < 0 || body.slotIndex > TIME_SLOTS.length - 1) {
+  if (rawBody.slotIndex < 0 || rawBody.slotIndex > TIME_SLOTS.length - 1) {
     return NextResponse.json({ error: "Invalid slot index." }, { status: 400 })
   }
 
+  const parsedBody = createAppointmentRequestSchema.safeParse({
+    mentorId: rawBody.mentorId,
+    day: rawBody.day,
+    slotIndex: rawBody.slotIndex,
+    date: rawBody.date,
+    message: rawBody.message.trim(),
+  })
+  if (!parsedBody.success) {
+    return NextResponse.json({ error: "Invalid booking payload." }, { status: 400 })
+  }
+
+  const body = parsedBody.data
   const timeSlot = TIME_SLOTS[body.slotIndex]
 
   const [{ data: menteeProfile, error: menteeError }, { data: mentorProfile, error: mentorError }] = await Promise.all([
@@ -254,7 +281,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: insertError?.message ?? "Failed to create appointment." }, { status: 500 })
   }
 
-  return NextResponse.json({
+  const parsedCreateResponse = createAppointmentResponseSchema.safeParse({
     success: true,
     appointment: {
       id: inserted.id,
@@ -267,5 +294,11 @@ export async function POST(request: Request) {
       type: inserted.type,
       message: inserted.message ?? "",
     },
-  }, { status: 201 })
+  })
+
+  if (!parsedCreateResponse.success) {
+    return NextResponse.json({ error: "Invalid appointment response." }, { status: 500 })
+  }
+
+  return NextResponse.json(parsedCreateResponse.data, { status: 201 })
 }

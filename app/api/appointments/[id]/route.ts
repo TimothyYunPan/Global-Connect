@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
+import { updateAppointmentRequestSchema, updateAppointmentResponseSchema } from "@/lib/server/dto/appointments-dto"
 
 export async function PATCH(
   request: Request,
@@ -32,12 +33,12 @@ export async function PATCH(
     return NextResponse.json({ error: menteeError?.message ?? mentorError?.message ?? "Failed to load profile." }, { status: 500 })
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
-    status?: "pending" | "confirmed" | "completed" | "cancelled"
-  }
-  if (!body.status) {
+  const rawBody = (await request.json().catch(() => ({}))) as unknown
+  const parsedBody = updateAppointmentRequestSchema.safeParse(rawBody)
+  if (!parsedBody.success) {
     return NextResponse.json({ error: "Missing status." }, { status: 400 })
   }
+  const body = parsedBody.data
 
   const updates = []
 
@@ -81,5 +82,13 @@ export async function PATCH(
     return NextResponse.json({ error: "Appointment not found." }, { status: 404 })
   }
 
-  return NextResponse.json({ success: true, appointment: successResult.data })
+  const parsedResponse = updateAppointmentResponseSchema.safeParse({
+    success: true,
+    appointment: successResult.data,
+  })
+  if (!parsedResponse.success) {
+    return NextResponse.json({ error: "Invalid appointment response." }, { status: 500 })
+  }
+
+  return NextResponse.json(parsedResponse.data)
 }

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import type { EmailOtpType } from "@supabase/supabase-js"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
+import { upsertMenteeProfileByProfileId, upsertProfileById } from "@/lib/server/models/profile-model"
+import { buildAuthCallbackProfilePatch, fetchRoleStateSnapshot } from "@/lib/server/services/role-service"
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url)
@@ -51,30 +53,29 @@ export async function GET(request: Request) {
       (typeof metadata.photo === "string" && metadata.photo) ||
       null
 
-    const { error: profileError } = await supabase.from("profiles").upsert(
-      {
-        id: user.id,
-        email: user.email ?? null,
-        full_name: resolvedName,
-        avatar_url: resolvedAvatar,
-        role_type: "mentee",
-        preferred_language: "en",
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    )
+    const roleSnapshot = await fetchRoleStateSnapshot(supabase, user.id)
+    const authProfilePatch = buildAuthCallbackProfilePatch({
+      currentProfileRoleType: roleSnapshot.profile?.roleType,
+      roleState: roleSnapshot.roleState,
+    })
+
+    const { error: profileError } = await upsertProfileById(supabase, {
+      id: user.id,
+      email: user.email ?? null,
+      full_name: resolvedName,
+      avatar_url: resolvedAvatar,
+      updated_at: new Date().toISOString(),
+      ...authProfilePatch,
+    })
 
     if (profileError) {
       throw profileError
     }
 
-    const { error: menteeError } = await supabase.from("mentee_profiles").upsert(
-      {
-        profile_id: user.id,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "profile_id" }
-    )
+    const { error: menteeError } = await upsertMenteeProfileByProfileId(supabase, {
+      profile_id: user.id,
+      updated_at: new Date().toISOString(),
+    })
 
     if (menteeError) {
       throw menteeError
