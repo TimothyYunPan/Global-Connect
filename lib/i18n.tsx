@@ -1,46 +1,25 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
-import {
-  EN_LOCALE,
-  type Locale,
-  type PersistedLocale,
-  ZH_HANS_LOCALE,
-  ZH_HANT_LOCALE,
-  normalizeLocale,
-  toTraditionalChinese,
-} from "@/lib/locale"
+import { createContext, useContext, useState, type ReactNode } from "react"
+
+type Locale = "en" | "zh"
 
 interface I18nContextType {
   locale: Locale
   setLocale: (locale: Locale) => void
-  t: (en: string, zh: string, zhTw?: string) => string
+  t: (en: string, zh: string) => string
 }
 
 const I18nContext = createContext<I18nContextType>({
-  locale: EN_LOCALE,
+  locale: "en",
   setLocale: () => {},
   t: (en) => en,
 })
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>(EN_LOCALE)
+  const [locale, setLocale] = useState<Locale>("en")
 
-  useEffect(() => {
-    const saved = window.localStorage.getItem("gb_locale") as PersistedLocale | null
-    setLocale(normalizeLocale(saved))
-  }, [])
-
-  useEffect(() => {
-    window.localStorage.setItem("gb_locale", locale)
-  }, [locale])
-
-  const t = (en: string, zh: string, zhTw?: string) => {
-    if (locale === EN_LOCALE) return en
-    if (locale === ZH_HANT_LOCALE) return zhTw ?? toTraditionalChinese(zh)
-    if (locale === ZH_HANS_LOCALE) return zh
-    return zh
-  }
+  const t = (en: string, zh: string) => (locale === "en" ? en : zh)
 
   return (
     <I18nContext.Provider value={{ locale, setLocale, t }}>

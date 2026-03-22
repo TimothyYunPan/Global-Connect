@@ -1,23 +1,18 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useState } from "react"
 import { Clock } from "lucide-react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { useI18n } from "@/lib/i18n"
-import { useAppContext } from "@/components/app-providers"
 import { cn } from "@/lib/utils"
 
 interface AvailabilityGridProps {
   availability: Record<string, boolean[]>
   mentorTimezone: string
   mentorName: string
-  mentorId?: string
   mode?: "view" | "book" | "edit"
   onToggle?: (day: string, slot: number) => void
 }
@@ -26,60 +21,14 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const DAYS_ZH = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 const TIME_SLOTS = ["9AM", "10AM", "11AM", "12PM", "1PM", "2PM", "3PM", "4PM"]
 
-export function AvailabilityGrid({
-  availability,
-  mentorTimezone,
-  mentorName,
-  mentorId,
-  mode = "book",
-  onToggle,
-}: AvailabilityGridProps) {
+export function AvailabilityGrid({ availability, mentorTimezone, mentorName, mode = "book", onToggle }: AvailabilityGridProps) {
   const { t } = useI18n()
-  const { authUser, authLoading } = useAppContext()
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const router = useRouter()
   const [selectedSlot, setSelectedSlot] = useState<{ day: string; slot: number } | null>(null)
   const [bookingOpen, setBookingOpen] = useState(false)
-  const [authGateOpen, setAuthGateOpen] = useState(false)
   const [message, setMessage] = useState("")
   const [bookingSuccess, setBookingSuccess] = useState(false)
-  const [bookingSubmitting, setBookingSubmitting] = useState(false)
-  const [bookingError, setBookingError] = useState<string | null>(null)
 
-  const selectedDate = useMemo(() => {
-    if (!selectedSlot) return null
-    const today = new Date()
-    const targetDayIndex = DAYS.indexOf(selectedSlot.day)
-    if (targetDayIndex < 0) return null
-
-    const todayDayIndex = (today.getDay() + 6) % 7
-    let daysToAdd = (targetDayIndex - todayDayIndex + 7) % 7
-    if (daysToAdd === 0) {
-      daysToAdd = 7
-    }
-    const next = new Date(today)
-    next.setDate(today.getDate() + daysToAdd)
-    return next
-  }, [selectedSlot])
-
-  const nextPathForAuth = useMemo(() => {
-    if (!selectedSlot) return pathname
-    const params = new URLSearchParams(searchParams.toString())
-    params.set("book", "1")
-    params.set("day", selectedSlot.day)
-    params.set("slot", String(selectedSlot.slot))
-    return `${pathname}?${params.toString()}`
-  }, [pathname, searchParams, selectedSlot])
-
-  const clearBookingQueryContext = () => {
-    const params = new URLSearchParams(searchParams.toString())
-    params.delete("book")
-    params.delete("day")
-    params.delete("slot")
-    const query = params.toString()
-    router.replace(query ? `${pathname}?${query}` : pathname)
-  }
+  const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
   const handleSlotClick = (day: string, slotIndex: number) => {
     if (mode === "edit") {
@@ -89,78 +38,18 @@ export function AvailabilityGrid({
     if (!availability[day]?.[slotIndex]) return
     if (mode !== "book") return
     setSelectedSlot({ day, slot: slotIndex })
-    setBookingError(null)
-
-    if (authUser) {
-      setBookingOpen(true)
-      setBookingSuccess(false)
-      setMessage("")
-      return
-    }
-
-    if (!authLoading) {
-      setAuthGateOpen(true)
-    }
-  }
-
-  const handleBook = async () => {
-    if (!selectedSlot || !selectedDate || !mentorId) {
-      setBookingError(t("Unable to create request.", "无法创建请求。"))
-      return
-    }
-
-    const dateString = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`
-    setBookingSubmitting(true)
-    setBookingError(null)
-
-    try {
-      const response = await fetch("/api/appointments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mentorId,
-          day: selectedSlot.day,
-          slotIndex: selectedSlot.slot,
-          date: dateString,
-          message: message.trim(),
-        }),
-      })
-      const payload = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(payload?.error || "Failed to send booking request.")
-      }
-
-      setBookingSuccess(true)
-      toast.success(t("Booking request sent.", "预约请求已发送。"))
-      clearBookingQueryContext()
-      setTimeout(() => {
-        setBookingOpen(false)
-        setSelectedSlot(null)
-      }, 1800)
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Failed to send booking request."
-      setBookingError(errorMessage)
-      toast.error(errorMessage)
-    } finally {
-      setBookingSubmitting(false)
-    }
-  }
-
-  useEffect(() => {
-    if (mode !== "book") return
-    if (!authUser) return
-
-    const shouldBook = searchParams.get("book") === "1"
-    const day = searchParams.get("day")
-    const slot = Number(searchParams.get("slot") ?? "-1")
-    if (!shouldBook || !day || Number.isNaN(slot) || slot < 0 || slot > 7) return
-    if (!availability[day]?.[slot]) return
-
-    setSelectedSlot({ day, slot })
     setBookingOpen(true)
-    setAuthGateOpen(false)
     setBookingSuccess(false)
-  }, [authUser, availability, mode, searchParams])
+    setMessage("")
+  }
+
+  const handleBook = () => {
+    setBookingSuccess(true)
+    setTimeout(() => {
+      setBookingOpen(false)
+      setSelectedSlot(null)
+    }, 2000)
+  }
 
   return (
     <div>
@@ -284,45 +173,14 @@ export function AvailabilityGrid({
                 </div>
                 <Button
                   onClick={handleBook}
-                  disabled={!message.trim() || bookingSubmitting}
+                  disabled={!message.trim()}
                   className="w-full"
                 >
-                  {bookingSubmitting ? t("Sending...", "发送中...") : t("Send Request", "发送请求")}
+                  {t("Send Request", "发送请求")}
                 </Button>
-                {bookingError ? (
-                  <p className="text-xs text-destructive">{bookingError}</p>
-                ) : null}
               </div>
             </>
           )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={authGateOpen} onOpenChange={setAuthGateOpen}>
-        <DialogContent className="sm:max-w-md border-border">
-          <DialogHeader>
-            <DialogTitle className="text-base font-medium">
-              {t("Sign in to finalize booking", "登录以完成预约")}
-            </DialogTitle>
-            <DialogDescription className="text-sm">
-              {selectedSlot
-                ? t(
-                    `You selected ${selectedSlot.day} at ${TIME_SLOTS[selectedSlot.slot]} with ${mentorName}.`,
-                    `你已选择与 ${mentorName} 在 ${DAYS_ZH[DAYS.indexOf(selectedSlot.day)]} ${TIME_SLOTS[selectedSlot.slot]} 交流。`
-                  )
-                : t("Choose a slot first.", "请先选择时间段。")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <Button asChild className="w-full">
-              <Link href={`/login?next=${encodeURIComponent(nextPathForAuth)}`}>
-                {t("Continue to Sign In", "继续登录")}
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full border-border" onClick={() => setAuthGateOpen(false)}>
-              {t("Not now", "稍后")}
-            </Button>
-          </div>
         </DialogContent>
       </Dialog>
     </div>

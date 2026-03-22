@@ -167,7 +167,6 @@ function MentorProfileContent({ id }: { id: string }) {
               availability={mentor.availability}
               mentorTimezone={mentor.timezone}
               mentorName={t(mentor.name, mentor.nameZh)}
-              mentorId={mentor.id}
               mode="book"
             />
           </div>

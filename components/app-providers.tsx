@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef } from "react"
+import { createContext, useContext, useState, useCallback, useMemo, useEffect } from "react"
 import { I18nProvider } from "@/lib/i18n"
 import { SiteHeader } from "@/components/site-header"
 import { Toaster } from "@/components/ui/sonner"
@@ -18,19 +18,6 @@ interface MentorProfile {
   education: string
   originCountry: string
   destinationCountry: string
-}
-
-interface RoleStateHydrationResponse {
-  hasMentorStatus: boolean
-  isMentorSetup: boolean
-  userMode: UserMode
-  mentorProfile: MentorProfile | null
-}
-
-interface ModeSwitchResponse {
-  success: boolean
-  userMode: UserMode
-  isMentorSetup: boolean
 }
 
 interface AppContextType {
@@ -72,8 +59,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const [mentorProfile, setMentorProfile] = useState<MentorProfile | null>(null)
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const isMountedRef = useRef(true)
-  const authHydrationRequestRef = useRef(0)
   const supabase = useMemo(() => {
     try {
       return createBrowserSupabaseClient()
@@ -99,71 +84,56 @@ export function AppProviders({ children }: { children: ReactNode }) {
       return true
     }
 
-    try {
-      const res = await fetch("/api/auth/mode", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode }),
+    const nextActive = mode === "mentor"
+    const { error } = await supabase
+      .from("mentor_profiles")
+      .update({
+        is_active: nextActive,
+        updated_at: new Date().toISOString(),
       })
-      if (!res.ok) {
-        return false
-      }
+      .eq("profile_id", authUser.id)
 
-      const payload = (await res.json()) as Partial<ModeSwitchResponse>
-      if (typeof payload.success !== "boolean" || (payload.userMode !== "mentee" && payload.userMode !== "mentor")) {
-        return false
-      }
-
-      setIsMentorSetup(Boolean(payload.isMentorSetup))
-      if (payload.isMentorSetup === false) {
-        setMentorProfile(null)
-      }
-      setUserMode(payload.userMode)
-      return payload.success
-    } catch {
+    if (error) {
       return false
     }
+
+    setUserMode(mode)
+    return true
   }, [authUser, isMentorSetup, supabase])
 
-  const hydrateMentorState = useCallback(async (user: User | null, requestId: number) => {
-    const isCurrentRequest = () =>
-      isMountedRef.current && requestId === authHydrationRequestRef.current
-
+  const hydrateMentorState = useCallback(async (user: User | null) => {
     if (!supabase || !user) {
-      if (!isCurrentRequest()) {
-        return
-      }
       setIsMentorSetup(false)
       setMentorProfile(null)
-      setUserMode("mentee")
       return
     }
 
-    try {
-      const res = await fetch("/api/auth/role-state", {
-        method: "GET",
-        cache: "no-store",
+    const [{ data: mentor }, { data: profile }] = await Promise.all([
+      supabase
+        .from("mentor_profiles")
+        .select("id,title,company,origin,destination,is_active")
+        .eq("profile_id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .maybeSingle(),
+    ])
+
+    if (mentor?.id) {
+      setMentorProfile({
+        mentorId: mentor.id,
+        name: profile?.full_name || user.email || "Mentor",
+        role: mentor.title || "",
+        company: mentor.company || "",
+        education: "",
+        originCountry: mentor.origin || "",
+        destinationCountry: mentor.destination || "",
       })
-      if (!res.ok) {
-        throw new Error("Failed to fetch role state.")
-      }
-
-      const payload = (await res.json()) as Partial<RoleStateHydrationResponse>
-
-      const isMentorSetup = Boolean(payload.isMentorSetup)
-      const userMode: UserMode = payload.userMode === "mentor" ? "mentor" : "mentee"
-
-      if (!isCurrentRequest()) {
-        return
-      }
-
-      setIsMentorSetup(isMentorSetup)
-      setMentorProfile(isMentorSetup ? payload.mentorProfile ?? null : null)
-      setUserMode(userMode)
-    } catch {
-      if (!isCurrentRequest()) {
-        return
-      }
+      setIsMentorSetup(true)
+      setUserMode(mentor.is_active ? "mentor" : "mentee")
+    } else {
       setIsMentorSetup(false)
       setMentorProfile(null)
       setUserMode("mentee")
@@ -171,46 +141,31 @@ export function AppProviders({ children }: { children: ReactNode }) {
   }, [supabase])
 
   useEffect(() => {
-    return () => {
-      isMountedRef.current = false
-    }
-  }, [])
-
-  useEffect(() => {
     if (!supabase) {
       setAuthLoading(false)
       return
     }
 
-    const runHydration = async (user: User | null) => {
-      const requestId = authHydrationRequestRef.current + 1
-      authHydrationRequestRef.current = requestId
-      if (!isMountedRef.current) {
-        return
-      }
-      setAuthLoading(true)
+    let mounted = true
+    supabase.auth.getSession().then(async ({ data }: { data: { session: Session | null } }) => {
+      if (!mounted) return
+      const user = data.session?.user ?? null
       setAuthUser(user)
-      await hydrateMentorState(user, requestId)
-
-      if (!isMountedRef.current || requestId !== authHydrationRequestRef.current) {
-        return
-      }
+      await hydrateMentorState(user)
       setAuthLoading(false)
-    }
-
-    supabase.auth.getSession().then(({ data }: { data: { session: Session | null } }) => {
-      void runHydration(data.session?.user ?? null)
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (_event: AuthChangeEvent, session: Session | null) => {
       const user = session?.user ?? null
-      await runHydration(user)
+      setAuthUser(user)
+      await hydrateMentorState(user)
+      setAuthLoading(false)
     })
 
     return () => {
-      authHydrationRequestRef.current += 1
+      mounted = false
       subscription.unsubscribe()
     }
   }, [supabase, hydrateMentorState])
@@ -219,8 +174,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
     if (!supabase) return
     await supabase.auth.signOut()
     setAuthUser(null)
-    setIsMentorSetup(false)
-    setMentorProfile(null)
     setUserMode("mentee")
   }, [supabase])
 
