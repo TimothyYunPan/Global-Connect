@@ -21,6 +21,13 @@ export default function LoginPage() {
   const [magicLinkLoading, setMagicLinkLoading] = useState(false)
 
   const authError = searchParams.get("error")
+  const rawNext = searchParams.get("next") ?? "/dashboard"
+  const safeNext = rawNext.startsWith("/") ? rawNext : "/dashboard"
+  const buildRedirectTo = () => {
+    const url = new URL("/auth/callback", window.location.origin)
+    url.searchParams.set("next", safeNext)
+    return url.toString()
+  }
 
   const handleOAuth = async (provider: OAuthProvider) => {
     setLoadingProvider(provider)
@@ -28,7 +35,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: buildRedirectTo(),
         },
       })
       if (error) {
@@ -53,7 +60,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithOtp({
         email: email.trim(),
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: buildRedirectTo(),
           shouldCreateUser: isSignUp,
         },
       })

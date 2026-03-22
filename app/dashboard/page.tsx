@@ -2,6 +2,7 @@ import { redirect } from "next/navigation"
 import DashboardClient from "./dashboard-client"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import type { Appointment } from "@/lib/data"
+import { normalizeLocale } from "@/lib/locale"
 
 export default async function DashboardPage() {
   const supabase = await createServerSupabaseClient()
@@ -87,7 +88,7 @@ export default async function DashboardPage() {
         fullName: profile?.full_name || user.email || "User",
         roleType: mentorProfile?.id ? "mentor" : "mentee",
         bio: menteeProfile?.bio || "",
-        preferredLanguage: (profile?.preferred_language as "en" | "zh" | null) ?? "en",
+        preferredLanguage: normalizeLocale(profile?.preferred_language),
         pathwayOrigin: menteeProfile?.pathway_origin || "",
         pathwayDestination: menteeProfile?.pathway_destination || "",
       }}

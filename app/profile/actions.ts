@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
+import type { Locale } from "@/lib/locale"
 
 export interface ProfileUpdateInput {
   fullName: string
-  preferredLanguage: "en" | "zh"
+  preferredLanguage: Locale
 }
 
 export interface MenteeProfileUpdateInput {

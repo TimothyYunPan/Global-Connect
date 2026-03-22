@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { ZH_HANS_LOCALE, type Locale } from "@/lib/locale"
 import {
   updateMenteeProfileAction,
   updateProfileIdentityAction,
@@ -19,7 +20,7 @@ interface ProfileFormProps {
     fullName: string
     email: string
     bio: string
-    preferredLanguage: "en" | "zh"
+    preferredLanguage: Locale
     pathwayOrigin: string
     pathwayDestination: string
     createdAt: string
@@ -99,12 +100,13 @@ export function ProfileForm({ initialProfile }: ProfileFormProps) {
               onChange={(e) =>
                 setProfile((prev) => ({
                   ...prev,
-                  preferredLanguage: e.target.value as "en" | "zh",
+                  preferredLanguage: e.target.value as Locale,
                 }))
               }
             >
               <option value="en">English</option>
-              <option value="zh">中文</option>
+              <option value={ZH_HANS_LOCALE}>简体中文</option>
+              <option value="zh-TW">繁體中文</option>
             </select>
           </div>
         </CardContent>
