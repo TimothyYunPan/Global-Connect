@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { Suspense, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Loader2, Linkedin, Mail } from "lucide-react"
 import { toast } from "sonner"
@@ -12,7 +12,7 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/client"
 
 type OAuthProvider = "google" | "linkedin_oidc"
 
-export default function LoginPage() {
+function LoginForm() {
   const searchParams = useSearchParams()
   const supabase = useMemo(() => createBrowserSupabaseClient(), [])
   const [isSignUp, setIsSignUp] = useState(false)
@@ -82,18 +82,16 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setIsSignUp(false)}
-                className={`rounded-md px-3 py-2 text-sm transition-colors ${
-                  !isSignUp ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
-                }`}
+                className={`rounded-md px-3 py-2 text-sm transition-colors ${!isSignUp ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+                  }`}
               >
                 Sign in
               </button>
               <button
                 type="button"
                 onClick={() => setIsSignUp(true)}
-                className={`rounded-md px-3 py-2 text-sm transition-colors ${
-                  isSignUp ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
-                }`}
+                className={`rounded-md px-3 py-2 text-sm transition-colors ${isSignUp ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+                  }`}
               >
                 Sign up
               </button>
@@ -172,5 +170,19 @@ export default function LoginPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto flex min-h-[calc(100vh-56px)] w-full max-w-6xl items-center justify-center px-4 py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden />
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   )
 }

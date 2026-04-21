@@ -147,22 +147,24 @@ set
 -- ---------------------------------------------------------
 -- 4) mentor_milestones
 -- ---------------------------------------------------------
-insert into mentor_milestones (mentor_profile_id, sort_order, type, label, flag, year)
+insert into mentor_milestones (mentor_profile_id, sort_order, type, label, flag, year, start_month, end_month)
 values
-  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 0, 'origin', 'Taipei, Taiwan', '🇹🇼', '2013'),
-  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 1, 'education', 'MS CS, Stanford', null, '2015'),
-  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 2, 'destination', 'San Francisco, USA', '🇺🇸', '2015'),
-  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 3, 'career', 'Sr. SWE @ Google', null, '2020'),
-  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 0, 'origin', 'Shanghai, China', '🇨🇳', '2016'),
-  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 1, 'education', 'MA Design, RCA London', null, '2018'),
-  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 2, 'destination', 'London, UK', '🇬🇧', '2018'),
-  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 3, 'career', 'Product Designer @ Figma', null, '2021')
+  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 0, 'origin', 'Taipei, Taiwan', '🇹🇼', '2013-01', '2013-01', null),
+  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 1, 'education', 'MS CS, Stanford', null, '2015-06', '2015-06', null),
+  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 2, 'destination', 'San Francisco, USA', '🇺🇸', '2015-06', '2015-06', null),
+  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 3, 'career', 'Sr. SWE @ Google', null, '2020-03', '2020-03', null),
+  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 0, 'origin', 'Shanghai, China', '🇨🇳', '2016-01', '2016-01', null),
+  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 1, 'education', 'MA Design, RCA London', null, '2018-06', '2018-06', null),
+  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 2, 'destination', 'London, UK', '🇬🇧', '2018-06', '2018-06', null),
+  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 3, 'career', 'Product Designer @ Figma', null, '2021-01', '2021-01', null)
 on conflict (mentor_profile_id, sort_order) do update
 set
   type = excluded.type,
   label = excluded.label,
   flag = excluded.flag,
-  year = excluded.year;
+  year = excluded.year,
+  start_month = excluded.start_month,
+  end_month = excluded.end_month;
 
 -- ---------------------------------------------------------
 -- 5) mentor_languages

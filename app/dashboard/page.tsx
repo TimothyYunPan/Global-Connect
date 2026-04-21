@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation"
 import DashboardClient from "./dashboard-client"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
-import type { Appointment } from "@/lib/data"
+import type { Appointment, MentorFocus } from "@/lib/data"
+import { withMentorCancellationInbox } from "@/lib/mentor-cancel-inbox"
+import { fetchMenteeAppointmentRawRows } from "@/lib/fetch-mentee-appointment-rows"
+import { rowCancellationReason, rowCancelledByRaw } from "@/lib/appointment-row-fields"
 
 export default async function DashboardPage() {
   const supabase = await createServerSupabaseClient()
@@ -13,7 +16,7 @@ export default async function DashboardPage() {
     redirect("/login")
   }
 
-  const [{ data: profile }, { data: menteeProfile }, { data: mentorProfile }] = await Promise.all([
+  const [{ data: profile }, { data: menteeProfile }, { data: mentorProfileRows }] = await Promise.all([
     supabase
       .from("profiles")
       .select("full_name,preferred_language")
@@ -24,22 +27,21 @@ export default async function DashboardPage() {
       .select("id,bio,pathway_origin,pathway_destination")
       .eq("profile_id", user.id)
       .maybeSingle(),
-    supabase
-      .from("mentor_profiles")
-      .select("id")
-      .eq("profile_id", user.id)
-      .maybeSingle(),
+    supabase.from("mentor_profiles").select("id").eq("profile_id", user.id).limit(1),
   ])
 
-  const { data: appointmentRows } = menteeProfile?.id
-    ? await supabase
-        .from("appointments")
-        .select("id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message")
-        .eq("mentee_journey_id", menteeProfile.id)
-        .order("date", { ascending: true })
-    : { data: [] }
+  const mentorProfile = mentorProfileRows?.[0]
 
-  const appointments = ((appointmentRows ?? []) as Array<{
+  let appointmentRows: unknown[] = []
+  if (menteeProfile?.id) {
+    const { data, error } = await fetchMenteeAppointmentRawRows(supabase, menteeProfile.id)
+    if (error) {
+      console.error("[dashboard/page] appointments query failed:", error.message)
+    }
+    appointmentRows = Array.isArray(data) ? data : []
+  }
+
+  const mappedRaw = (appointmentRows as Array<{
     id: string
     mentor_profile_id: string
     mentor_display_name: string
@@ -49,17 +51,43 @@ export default async function DashboardPage() {
     status: Appointment["status"]
     type: Appointment["type"]
     message: string | null
-  }>).map((row) => ({
-    id: row.id,
-    mentorId: row.mentor_profile_id,
-    mentorName: row.mentor_display_name,
-    mentorNameZh: row.mentor_display_name_zh ?? row.mentor_display_name,
-    date: row.date,
-    timeSlot: row.time_slot,
-    status: row.status,
-    type: row.type,
-    message: row.message ?? "",
-  }))
+    booking_stage: string | null
+    cancellation_reason?: string | null
+    cancelled_by?: string | null
+    created_at?: string | null
+    mentor_profiles: { mentor_focus: string | null } | { mentor_focus: string | null }[] | null
+  }>).map((row) => {
+    const nested = row.mentor_profiles
+    const raw = Array.isArray(nested) ? nested[0]?.mentor_focus : nested?.mentor_focus
+    let mentorFocus: MentorFocus | null =
+      raw === "career" || raw === "study" ? raw : null
+    if (!mentorFocus && row.booking_stage === "job_search") mentorFocus = "career"
+    else if (!mentorFocus && row.booking_stage) mentorFocus = "study"
+
+    const cb = rowCancelledByRaw(row)
+    const cancelledBy: Appointment["cancelledBy"] =
+      cb === "mentor" ? "mentor" : cb === "mentee" ? "mentee" : null
+
+    return {
+      id: row.id,
+      mentorId: row.mentor_profile_id,
+      mentorName: row.mentor_display_name,
+      mentorNameZh: row.mentor_display_name_zh ?? row.mentor_display_name,
+      date: row.date,
+      timeSlot: row.time_slot,
+      status: row.status,
+      /** Same as GET /api/appointments?scope=mentee — journey rows are outbound. */
+      type: "sent" as const,
+      message: row.message ?? "",
+      bookingStage: row.booking_stage ?? null,
+      mentorFocus,
+      cancellationReason: rowCancellationReason(row),
+      cancelledBy,
+      createdAt: row.created_at ?? null,
+    }
+  })
+
+  const appointments = withMentorCancellationInbox(mappedRaw)
 
   const countByStatus = async (status: Appointment["status"]) => {
     if (!menteeProfile?.id) return 0

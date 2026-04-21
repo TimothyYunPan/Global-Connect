@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react"
 import { Search, SlidersHorizontal, ArrowLeftRight } from "lucide-react"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "sonner"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -58,6 +59,7 @@ export default function DiscoverPage() {
     industries: [],
     languages: [],
   })
+  const [laneFilter, setLaneFilter] = useState<"study" | "career">("study")
 
   useEffect(() => {
     let mounted = true
@@ -65,7 +67,8 @@ export default function DiscoverPage() {
       setIsLoading(true)
       setLoadError(false)
       try {
-        const res = await fetch("/api/mentors")
+        const url = `/api/mentors?focus=${laneFilter}`
+        const res = await fetch(url)
         if (!res.ok) {
           if (mounted) setLoadError(true)
           return
@@ -84,10 +87,11 @@ export default function DiscoverPage() {
     return () => {
       mounted = false
     }
-  }, [])
+  }, [laneFilter])
 
   const filteredMentors = useMemo(() => {
     return mentors.filter((mentor) => {
+      if (mentor.mentorFocus !== laneFilter) return false
       if (search) {
         const q = search.toLowerCase()
         const matchesSearch =
@@ -105,7 +109,7 @@ export default function DiscoverPage() {
       if (filters.languages.length > 0 && !filters.languages.some((l) => mentor.languages.includes(l))) return false
       return true
     })
-  }, [mentors, search, filters])
+  }, [mentors, search, filters, laneFilter])
 
   const activeFilterCount =
     filters.origins.length +
@@ -131,8 +135,24 @@ export default function DiscoverPage() {
           {t("Discover Mentors", "发现导师")}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {t("Browse by pathway, industry, or language.", "按路径、行业或语言浏览。")}
+          {t(
+            "Browse by pathway, industry, or language. Mentors offering both admissions and career help appear as two listings (same person, different focus).",
+            "可依路徑、產業或語言瀏覽。若導師同時提供升學與求職諮詢，會以兩筆公開檔呈現（同一人、不同主題）。"
+          )}
         </p>
+      </div>
+
+      <div className="mb-6">
+        <Tabs value={laneFilter} onValueChange={(v) => setLaneFilter(v as "study" | "career")}>
+          <TabsList className="grid h-auto w-full max-w-sm grid-cols-2 p-1">
+            <TabsTrigger value="study" className="text-xs">
+              {t("Study / Admissions", "升學諮詢")}
+            </TabsTrigger>
+            <TabsTrigger value="career" className="text-xs">
+              {t("Career / Jobs", "求職諮詢")}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* Search */}

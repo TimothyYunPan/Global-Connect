@@ -24,7 +24,7 @@ export function SiteHeader() {
     userMode,
     switchUserMode,
     isMentorSetup,
-    setMentorModalOpen,
+    openMentorModal,
     mentorProfile,
     authUser,
     authLoading,
@@ -132,7 +132,7 @@ export function SiteHeader() {
             <>
               {authUser ? (
                 <button
-                  onClick={() => setMentorModalOpen(true)}
+                  onClick={() => openMentorModal("create")}
                   className="text-sm font-medium text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground transition-colors"
                 >
                   {t("Become a Mentor", "成为导师")}
@@ -284,7 +284,7 @@ export function SiteHeader() {
                   <button
                     onClick={() => {
                       setMobileMenuOpen(false)
-                      setMentorModalOpen(true)
+                      openMentorModal("create")
                     }}
                     className="px-3 py-2 text-left text-sm font-medium text-foreground underline underline-offset-4"
                   >

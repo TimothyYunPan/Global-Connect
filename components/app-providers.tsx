@@ -7,8 +7,23 @@ import { Toaster } from "@/components/ui/sonner"
 import type { ReactNode } from "react"
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js"
 import { createBrowserSupabaseClient } from "@/lib/supabase/client"
+import { isSupabaseMissingColumn } from "@/lib/supabase-schema-error"
 
 type UserMode = "mentee" | "mentor"
+
+/** Persists dashboard/header role; must not reuse `mentor_profiles.is_active` (that flag controls Discover listing). */
+const USER_MODE_STORAGE_KEY = "global_connect_user_mode"
+
+function readStoredUserMode(): UserMode | null {
+  if (typeof window === "undefined") return null
+  const raw = window.localStorage.getItem(USER_MODE_STORAGE_KEY)
+  return raw === "mentor" || raw === "mentee" ? raw : null
+}
+
+function persistUserMode(mode: UserMode) {
+  if (typeof window === "undefined") return
+  window.localStorage.setItem(USER_MODE_STORAGE_KEY, mode)
+}
 
 interface MentorProfile {
   mentorId: string
@@ -18,11 +33,29 @@ interface MentorProfile {
   education: string
   originCountry: string
   destinationCountry: string
+  /** Which listing row `mentorId` refers to (study vs career). */
+  mentorFocus: "study" | "career"
+}
+
+export type MentorModalIntent = "create" | "edit"
+
+export type OpenMentorModalOptions = {
+  /** Edit pathway for this exact `mentor_profiles` row (public page URL id). */
+  mentorProfileId?: string
 }
 
 interface AppContextType {
   mentorModalOpen: boolean
+  mentorModalIntent: MentorModalIntent
+  /** When set, edit flow loads this listing instead of picking study/career in the UI. */
+  mentorModalEditProfileId: string | null
   setMentorModalOpen: (open: boolean) => void
+  openMentorModal: (intent?: MentorModalIntent, options?: OpenMentorModalOptions) => void
+  closeMentorModal: () => void
+  refreshMentorProfile: () => Promise<void>
+  /** Incremented after pathway/onboarding modal saves so public mentor pages can refetch. */
+  pathwaySavedRevision: number
+  bumpPathwaySavedRevision: () => void
   userMode: UserMode
   setUserMode: (mode: UserMode) => void
   switchUserMode: (mode: UserMode) => Promise<boolean>
@@ -36,7 +69,14 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType>({
   mentorModalOpen: false,
+  mentorModalIntent: "create",
+  mentorModalEditProfileId: null,
   setMentorModalOpen: () => {},
+  openMentorModal: () => {},
+  closeMentorModal: () => {},
+  refreshMentorProfile: async () => {},
+  pathwaySavedRevision: 0,
+  bumpPathwaySavedRevision: () => {},
   userMode: "mentee",
   setUserMode: () => {},
   switchUserMode: async () => false,
@@ -54,6 +94,8 @@ export function useAppContext() {
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [mentorModalOpen, setMentorModalOpen] = useState(false)
+  const [mentorModalIntent, setMentorModalIntent] = useState<MentorModalIntent>("create")
+  const [mentorModalEditProfileId, setMentorModalEditProfileId] = useState<string | null>(null)
   const [userMode, setUserMode] = useState<UserMode>("mentee")
   const [isMentorSetup, setIsMentorSetup] = useState(false)
   const [mentorProfile, setMentorProfile] = useState<MentorProfile | null>(null)
@@ -67,37 +109,48 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const openMentorModal = useCallback((intent: MentorModalIntent = "create", options?: OpenMentorModalOptions) => {
+    setMentorModalIntent(intent)
+    const pid = options?.mentorProfileId?.trim()
+    setMentorModalEditProfileId(intent === "edit" && pid ? pid : null)
+    setMentorModalOpen(true)
+  }, [])
+
+  const closeMentorModal = useCallback(() => {
+    setMentorModalOpen(false)
+    setMentorModalIntent("create")
+    setMentorModalEditProfileId(null)
+  }, [])
+
   const completeMentorSetup = useCallback((profile: MentorProfile) => {
     setMentorProfile(profile)
     setIsMentorSetup(true)
     setUserMode("mentor")
+    persistUserMode("mentor")
   }, [])
 
   const switchUserMode = useCallback(async (mode: UserMode) => {
-    if (!supabase) {
-      setUserMode(mode)
-      return true
-    }
-
-    if (!authUser || !isMentorSetup) {
-      setUserMode(mode)
-      return true
-    }
-
-    const nextActive = mode === "mentor"
-    const { error } = await supabase
-      .from("mentor_profiles")
-      .update({
-        is_active: nextActive,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("profile_id", authUser.id)
-
-    if (error) {
-      return false
-    }
-
     setUserMode(mode)
+    persistUserMode(mode)
+
+    if (!supabase || !authUser || !isMentorSetup) {
+      return true
+    }
+
+    // Listing visibility uses `is_active`; UI role does not. When acting as mentor again, stay discoverable.
+    if (mode === "mentor") {
+      const { error } = await supabase
+        .from("mentor_profiles")
+        .update({
+          is_active: true,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("profile_id", authUser.id)
+      if (error) {
+        console.error("[switchUserMode]", error.message)
+      }
+    }
+
     return true
   }, [authUser, isMentorSetup, supabase])
 
@@ -108,18 +161,28 @@ export function AppProviders({ children }: { children: ReactNode }) {
       return
     }
 
-    const [{ data: mentor }, { data: profile }] = await Promise.all([
-      supabase
+    let { data: mentorRows, error: mentorQueryErr } = await supabase
+      .from("mentor_profiles")
+      .select("id,title,company,origin,destination,is_active,mentor_focus")
+      .eq("profile_id", user.id)
+
+    if (mentorQueryErr && isSupabaseMissingColumn(mentorQueryErr, "mentor_focus")) {
+      const retry = await supabase
         .from("mentor_profiles")
         .select("id,title,company,origin,destination,is_active")
         .eq("profile_id", user.id)
-        .maybeSingle(),
-      supabase
-        .from("profiles")
-        .select("full_name")
-        .eq("id", user.id)
-        .maybeSingle(),
-    ])
+      mentorRows = retry.data as typeof mentorRows
+      mentorQueryErr = retry.error
+    }
+
+    const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle()
+
+    if (mentorQueryErr) {
+      console.error("[hydrateMentorState]", mentorQueryErr.message)
+    }
+
+    const mentor =
+      mentorRows?.find((r: { mentor_focus?: string }) => r.mentor_focus === "study") ?? mentorRows?.[0]
 
     if (mentor?.id) {
       setMentorProfile({
@@ -130,15 +193,34 @@ export function AppProviders({ children }: { children: ReactNode }) {
         education: "",
         originCountry: mentor.origin || "",
         destinationCountry: mentor.destination || "",
+        mentorFocus:
+          (mentor as { mentor_focus?: string }).mentor_focus === "career" ? "career" : "study",
       })
       setIsMentorSetup(true)
-      setUserMode(mentor.is_active ? "mentor" : "mentee")
+      const stored = readStoredUserMode()
+      if (stored) {
+        setUserMode(stored)
+      } else {
+        const fallback: UserMode = mentor.is_active ? "mentor" : "mentee"
+        setUserMode(fallback)
+        persistUserMode(fallback)
+      }
     } else {
       setIsMentorSetup(false)
       setMentorProfile(null)
       setUserMode("mentee")
     }
   }, [supabase])
+
+  const refreshMentorProfile = useCallback(async () => {
+    if (!supabase || !authUser) return
+    await hydrateMentorState(authUser)
+  }, [supabase, authUser, hydrateMentorState])
+
+  const [pathwaySavedRevision, setPathwaySavedRevision] = useState(0)
+  const bumpPathwaySavedRevision = useCallback(() => {
+    setPathwaySavedRevision((n) => n + 1)
+  }, [])
 
   useEffect(() => {
     if (!supabase) {
@@ -175,6 +257,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
     setAuthUser(null)
     setUserMode("mentee")
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(USER_MODE_STORAGE_KEY)
+    }
   }, [supabase])
 
   return (
@@ -182,7 +267,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <AppContext.Provider
         value={{
           mentorModalOpen,
+          mentorModalIntent,
+          mentorModalEditProfileId,
           setMentorModalOpen,
+          openMentorModal,
+          closeMentorModal,
+          refreshMentorProfile,
+          pathwaySavedRevision,
+          bumpPathwaySavedRevision,
           userMode,
           setUserMode,
           switchUserMode,

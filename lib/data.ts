@@ -2,8 +2,16 @@ export interface Milestone {
   type: "origin" | "education" | "destination" | "career"
   label: string
   flag?: string
+  /** Legacy single field; prefer `startMonth` when present. */
   year?: string
+  /** Timeline start month `YYYY-MM` (sort / pathway order). */
+  startMonth?: string
+  /** Optional end month `YYYY-MM` (inclusive). */
+  endMonth?: string
 }
+
+/** Discover listing: admissions vs career mentoring (separate `mentor_profiles` rows). */
+export type MentorFocus = "study" | "career"
 
 export interface Mentor {
   id: string
@@ -24,12 +32,27 @@ export interface Mentor {
   tags: string[]
   tagsZh: string[]
   milestones: Milestone[]
-  availability: Record<string, boolean[]> // day -> 8 time slots (9am-5pm)
+  /** Rolling 2-week grid: keys are `yyyy-MM-dd` (mentor TZ); or legacy demo data keyed by weekday. */
+  availability: Record<string, boolean[]>
   timezone: string
   rating: number
   sessions: number
   active: boolean
   verified: boolean
+  mentorFocus: MentorFocus
+  /** Optional background for mentee questions (from DB). */
+  identityStatus?: string | null
+  credentialSchools?: string | null
+  credentialCompanies?: string | null
+  /**
+   * Public profile only: merged from the study listing row (Discover / Explore → Study).
+   * When set, the mentor page shows school credentials regardless of URL listing id.
+   */
+  publicStudyCredentialSchools?: string | null
+  /**
+   * Public profile only: merged from the career listing row (Discover / Explore → Job).
+   */
+  publicCareerCredentialCompanies?: string | null
 }
 
 export const INDUSTRIES = ["Tech", "Finance", "Design", "Healthcare", "Education", "Consulting"]
@@ -51,6 +74,30 @@ export const DESTINATIONS = [
   { label: "Australia", labelZh: "澳大利亚", flag: "\u{1F1E6}\u{1F1FA}" },
   { label: "Germany", labelZh: "德国", flag: "\u{1F1E9}\u{1F1EA}" },
 ]
+
+/** Unified list for pathway rows (education / experience location). Deduped by label. */
+export const PATHWAY_REGIONS = (() => {
+  const seen = new Set<string>()
+  const out: { label: string; labelZh: string; flag: string }[] = []
+  for (const x of [...ORIGINS, ...DESTINATIONS]) {
+    if (!seen.has(x.label)) {
+      seen.add(x.label)
+      out.push(x)
+    }
+  }
+  return out
+})()
+
+/** Resolve a region by English label (covers both legacy origin-only and destination-only lists). */
+export function pathwayRegionByLabel(label: string | undefined | null) {
+  if (!label?.trim()) return undefined
+  return PATHWAY_REGIONS.find((r) => r.label === label)
+}
+
+export function pathwayRegionByFlag(flag: string | undefined | null) {
+  if (!flag?.trim()) return undefined
+  return PATHWAY_REGIONS.find((r) => r.flag === flag)
+}
 
 export const LANGUAGES = ["Mandarin", "Cantonese", "English", "Japanese"]
 export const LANGUAGES_ZH = ["普通话", "粤语", "英语", "日语"]
@@ -95,6 +142,7 @@ export const mentors: Mentor[] = [
     sessions: 128,
     active: true,
     verified: true,
+    mentorFocus: "study",
   },
   {
     id: "2",
@@ -126,6 +174,7 @@ export const mentors: Mentor[] = [
     sessions: 92,
     active: true,
     verified: true,
+    mentorFocus: "career",
   },
   {
     id: "3",
@@ -157,6 +206,7 @@ export const mentors: Mentor[] = [
     sessions: 65,
     active: true,
     verified: false,
+    mentorFocus: "study",
   },
   {
     id: "4",
@@ -188,6 +238,7 @@ export const mentors: Mentor[] = [
     sessions: 47,
     active: true,
     verified: true,
+    mentorFocus: "career",
   },
   {
     id: "5",
@@ -219,6 +270,7 @@ export const mentors: Mentor[] = [
     sessions: 38,
     active: false,
     verified: true,
+    mentorFocus: "study",
   },
   {
     id: "6",
@@ -250,6 +302,7 @@ export const mentors: Mentor[] = [
     sessions: 55,
     active: true,
     verified: false,
+    mentorFocus: "career",
   },
 ]
 
@@ -263,6 +316,21 @@ export interface Appointment {
   status: "pending" | "confirmed" | "completed" | "cancelled"
   type: "sent" | "received"
   message: string
+  /** Mentee-selected intent for this request (`lib/booking-stage`). */
+  bookingStage?: string | null
+  /** Which public listing was booked (`mentor_profiles.mentor_focus`). */
+  mentorFocus?: MentorFocus | null
+  /** When `GET /api/appointments?scope=mentor`, mentee display names from `profiles`. */
+  menteeName?: string
+  menteeNameZh?: string
+  /** When status is cancelled — optional note from mentor or mentee. */
+  cancellationReason?: string | null
+  /** Who cancelled (`appointments.cancelled_by`). */
+  cancelledBy?: "mentor" | "mentee" | null
+  /** ISO timestamp for sorting (from `appointments.created_at`). */
+  createdAt?: string | null
+  /** Synthetic mentee inbox row for mentor cancellations (`lib/mentor-cancel-inbox`). */
+  inboxKind?: "mentor_cancelled"
 }
 
 export const appointments: Appointment[] = [

@@ -1,0 +1,134 @@
+import { addDays, isAfter } from "date-fns"
+import { enUS } from "date-fns/locale"
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
+
+/** Aligns with `AvailabilityGrid` columns and 8 slot labels. */
+export const GRID_DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
+export const GRID_TIME_SLOTS = ["9AM", "10AM", "11AM", "12PM", "1PM", "2PM", "3PM", "4PM"] as const
+
+/** Hour (24h) start for each slot index — must match GRID_TIME_SLOTS labels. */
+export const SLOT_START_HOURS_24 = [9, 10, 11, 12, 13, 14, 15, 16] as const
+
+export type GridDayName = (typeof GRID_DAY_NAMES)[number]
+
+export type BookedSlotOccupancy = { date: string; time_slot: string }
+
+/** One column in the 14-day rolling schedule. */
+export type ScheduleColumn = {
+  /** ISO date yyyy-MM-dd in mentor timezone */
+  dateIso: string
+  weekdayKey: GridDayName
+}
+
+const LONG_EN_TO_GRID: Record<string, GridDayName> = {
+  Sunday: "Sun",
+  Monday: "Mon",
+  Tuesday: "Tue",
+  Wednesday: "Wed",
+  Thursday: "Thu",
+  Friday: "Fri",
+  Saturday: "Sat",
+}
+
+function noonWallClockInTz(dateIso: string, timeZone: string): Date {
+  const [y, mo, d] = dateIso.split("-").map(Number)
+  const wall = new Date(y, mo - 1, d, 12, 0, 0)
+  return fromZonedTime(wall, timeZone)
+}
+
+/** Weekday Mon…Sun for a calendar date in the given timezone (availability pattern key). */
+export function dateIsoToGridDayName(dateIso: string, timeZone: string): GridDayName {
+  const zUtc = noonWallClockInTz(dateIso, timeZone)
+  const longEn = formatInTimeZone(zUtc, timeZone, "EEEE", { locale: enUS })
+  return LONG_EN_TO_GRID[longEn] ?? "Mon"
+}
+
+/** Next calendar date (YYYY-MM-DD) for the given weekday label (legacy booking helper). */
+export function nextCalendarDateForWeekday(dayName: string): string {
+  const jsDow: Record<GridDayName, number> = {
+    Sun: 0,
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+  }
+  const key = dayName as GridDayName
+  if (!(key in jsDow)) {
+    throw new Error("Invalid day.")
+  }
+  const target = jsDow[key]
+  const today = new Date()
+  let add = (target - today.getDay() + 7) % 7
+  const d = new Date(today)
+  d.setDate(today.getDate() + add)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, "0")
+  const day = String(d.getDate()).padStart(2, "0")
+  return `${y}-${m}-${day}`
+}
+
+/** YYYY-MM-DD strings for the next 14 days (rolling from “today” in `timeZone`). */
+export function nextFourteenDateStringsInTimezone(timeZone: string, now: Date = new Date()): string[] {
+  const dates: string[] = []
+  for (let i = 0; i < 14; i++) {
+    dates.push(formatInTimeZone(addDays(now, i), timeZone, "yyyy-MM-dd"))
+  }
+  return dates
+}
+
+/** Calendar + weekday columns for the schedule UI. */
+export function nextFourteenScheduleColumns(timeZone: string, now: Date = new Date()): ScheduleColumn[] {
+  return nextFourteenDateStringsInTimezone(timeZone, now).map((dateIso) => ({
+    dateIso,
+    weekdayKey: dateIsoToGridDayName(dateIso, timeZone),
+  }))
+}
+
+/** UTC instant when the slot starts in `timeZone`. */
+export function slotStartInstantUtc(dateIso: string, slotIndex: number, timeZone: string): Date {
+  const hour = SLOT_START_HOURS_24[slotIndex]
+  if (hour === undefined) {
+    throw new Error("Invalid slot index.")
+  }
+  const [y, mo, d] = dateIso.split("-").map(Number)
+  const wall = new Date(y, mo - 1, d, hour, 0, 0)
+  return fromZonedTime(wall, timeZone)
+}
+
+/** True if the slot start is strictly after `now` (mentee may book). */
+export function isSlotStartInFuture(
+  dateIso: string,
+  slotIndex: number,
+  timeZone: string,
+  now: Date = new Date(),
+): boolean {
+  const start = slotStartInstantUtc(dateIso, slotIndex, timeZone)
+  return isAfter(start, now)
+}
+
+/** Booked cell match using explicit calendar date (YYYY-MM-DD). */
+export function isSlotOccupiedByDate(
+  dateIso: string,
+  slotIndex: number,
+  occupied: BookedSlotOccupancy[],
+): boolean {
+  if (!occupied.length) return false
+  const label = GRID_TIME_SLOTS[slotIndex]
+  if (!label) return false
+  return occupied.some((o) => o.date === dateIso && o.time_slot === label)
+}
+
+/** @deprecated Prefer `isSlotOccupiedByDate` with explicit date column. */
+export function isSlotOccupied(
+  day: string,
+  slotIndex: number,
+  occupied: BookedSlotOccupancy[],
+): boolean {
+  if (!occupied.length) return false
+  const dateStr = nextCalendarDateForWeekday(day)
+  const label = GRID_TIME_SLOTS[slotIndex]
+  if (!label) return false
+  return occupied.some((o) => o.date === dateStr && o.time_slot === label)
+}

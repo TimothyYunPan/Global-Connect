@@ -3,8 +3,10 @@
 import Link from "next/link"
 import { Check } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { PathwayTimeline } from "@/components/pathway-timeline"
 import { useI18n } from "@/lib/i18n"
+import { BOOKING_DOMAIN_LABELS } from "@/lib/booking-stage"
 import type { Mentor } from "@/lib/data"
 
 interface MentorCardProps {
@@ -31,10 +33,16 @@ export function MentorCard({ mentor, variant = "card" }: MentorCardProps) {
             </AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-sm font-medium text-foreground">
                 {t(mentor.name, mentor.nameZh)}
               </span>
+              <Badge variant="outline" className="text-[9px] font-normal px-1.5 py-0">
+                {t(
+                  BOOKING_DOMAIN_LABELS[mentor.mentorFocus].en,
+                  BOOKING_DOMAIN_LABELS[mentor.mentorFocus].zh
+                )}
+              </Badge>
               {mentor.verified && (
                 <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-foreground">
                   <Check className="h-2 w-2 text-background" strokeWidth={3} />
@@ -42,7 +50,9 @@ export function MentorCard({ mentor, variant = "card" }: MentorCardProps) {
               )}
             </div>
             <p className="text-xs text-muted-foreground truncate">
-              {t(mentor.title, mentor.titleZh)} @ {mentor.company}
+              {mentor.company?.trim()
+                ? `${t(mentor.title, mentor.titleZh)} @ ${mentor.company}`
+                : t(mentor.title, mentor.titleZh)}
             </p>
           </div>
           <div className="hidden sm:flex items-center gap-1">
@@ -72,10 +82,16 @@ export function MentorCard({ mentor, variant = "card" }: MentorCardProps) {
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               <h3 className="truncate text-sm font-medium text-foreground">
                 {t(mentor.name, mentor.nameZh)}
               </h3>
+              <Badge variant="outline" className="text-[9px] font-normal px-1.5 py-0 shrink-0">
+                {t(
+                  BOOKING_DOMAIN_LABELS[mentor.mentorFocus].en,
+                  BOOKING_DOMAIN_LABELS[mentor.mentorFocus].zh
+                )}
+              </Badge>
               {mentor.verified && (
                 <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-foreground shrink-0">
                   <Check className="h-2 w-2 text-background" strokeWidth={3} />
@@ -83,13 +99,15 @@ export function MentorCard({ mentor, variant = "card" }: MentorCardProps) {
               )}
             </div>
             <p className="truncate text-xs text-muted-foreground">
-              {t(mentor.title, mentor.titleZh)} @ {mentor.company}
+              {mentor.company?.trim()
+                ? `${t(mentor.title, mentor.titleZh)} @ ${mentor.company}`
+                : t(mentor.title, mentor.titleZh)}
             </p>
           </div>
         </div>
 
         {/* Pathway */}
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 min-w-0">
           <PathwayTimeline milestones={mentor.milestones} compact />
         </div>
 
