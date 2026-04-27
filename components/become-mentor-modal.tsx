@@ -315,6 +315,7 @@ export function BecomeMentorModal() {
     identityDetails: '',
     credentialSchools: '',
     credentialCompanies: '',
+    preferredMeetingPlatform: 'google_meet' as 'google_meet' | 'zoom',
   });
 
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -371,6 +372,7 @@ export function BecomeMentorModal() {
         identityDetails: '',
         credentialSchools: '',
         credentialCompanies: '',
+        preferredMeetingPlatform: 'google_meet' as 'google_meet' | 'zoom',
       };
       setProfile(importedProfile);
       setMilestones(milestonesFromProfile(importedProfile));
@@ -552,6 +554,7 @@ export function BecomeMentorModal() {
           ),
           credentialSchools: profile.credentialSchools,
           credentialCompanies: profile.credentialCompanies,
+          preferredMeetingPlatform: profile.preferredMeetingPlatform,
           mentorFoci: mentorFociForCreate,
         }),
       });
@@ -653,6 +656,7 @@ export function BecomeMentorModal() {
           identityDetails: '',
           credentialSchools: '',
           credentialCompanies: '',
+          preferredMeetingPlatform: 'google_meet' as 'google_meet' | 'zoom',
         });
         setMilestones([]);
         setSubmitted(false);
@@ -998,6 +1002,9 @@ export function BecomeMentorModal() {
                             identityDetails={profile.identityDetails}
                             credentialSchools={profile.credentialSchools}
                             credentialCompanies={profile.credentialCompanies}
+                            preferredMeetingPlatform={
+                              profile.preferredMeetingPlatform
+                            }
                             onPatch={(patch) =>
                               setProfile((prev) => ({
                                 ...prev,
@@ -1093,6 +1100,7 @@ export function BecomeMentorModal() {
                       identityDetails={profile.identityDetails}
                       credentialSchools={profile.credentialSchools}
                       credentialCompanies={profile.credentialCompanies}
+                      preferredMeetingPlatform={profile.preferredMeetingPlatform}
                       onPatch={(patch) =>
                         setProfile((prev) => ({
                           ...prev,

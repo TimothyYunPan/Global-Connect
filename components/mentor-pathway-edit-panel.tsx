@@ -219,6 +219,7 @@ export type MentorPathwayEditPanelProps = {
     tags: string[]
     industry: string
     languages: string[]
+    preferredMeetingPlatform: "google_meet" | "zoom"
   }
   /** @deprecated Prefer wizardPublicBundle; kept for callers that still PATCH before POST. */
   preSave?: () => Promise<void>
@@ -257,6 +258,7 @@ export function MentorPathwayEditPanel({
     identityDetails: "",
     credentialSchools: "",
     credentialCompanies: "",
+    preferredMeetingPlatform: "google_meet" as "google_meet" | "zoom",
   })
 
   const [milestones, setMilestones] = useState<Milestone[]>([])
@@ -320,6 +322,8 @@ export function MentorPathwayEditPanel({
             identityDetails: parsed.details,
             credentialSchools: typeof row.credentialSchools === "string" ? row.credentialSchools : "",
             credentialCompanies: typeof row.credentialCompanies === "string" ? row.credentialCompanies : "",
+            preferredMeetingPlatform:
+              (row.preferredMeetingPlatform === "zoom" ? "zoom" : "google_meet") as "google_meet" | "zoom",
           }
           if (fromMs) {
             return {
@@ -525,6 +529,7 @@ export function MentorPathwayEditPanel({
         identityStatus: composeIdentityStatus(profile.identityCitizen, profile.identityDetails),
         credentialSchools: profile.credentialSchools,
         credentialCompanies: profile.credentialCompanies,
+        preferredMeetingPlatform: profile.preferredMeetingPlatform,
         mentorFoci: mentorFociForSave,
       }
 
@@ -535,6 +540,7 @@ export function MentorPathwayEditPanel({
         body.bioZh = wizardPublicBundle.bio.trim()
         body.industry = wizardPublicBundle.industry.trim() || "Tech"
         body.mentorLanguages = wizardPublicBundle.languages
+        body.preferredMeetingPlatform = wizardPublicBundle.preferredMeetingPlatform
         body.mentorTags = wizardPublicBundle.tags.map((tag) => ({
           tag,
           tagZh: null as string | null,
@@ -694,6 +700,7 @@ export function MentorPathwayEditPanel({
                 identityDetails={profile.identityDetails}
                 credentialSchools={profile.credentialSchools}
                 credentialCompanies={profile.credentialCompanies}
+                preferredMeetingPlatform={profile.preferredMeetingPlatform}
                 onPatch={(patch) =>
                   setProfile((prev) => ({
                     ...prev,

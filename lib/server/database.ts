@@ -34,6 +34,7 @@ type MentorProfileRow = {
   identity_status?: string | null
   credential_schools?: string | null
   credential_companies?: string | null
+  preferred_meeting_platform?: string | null
   profiles: {
     full_name: string
     full_name_zh: string | null
@@ -153,6 +154,8 @@ function buildMentorRecords({
       identityStatus: row.identity_status ?? null,
       credentialSchools: row.credential_schools ?? null,
       credentialCompanies: row.credential_companies ?? null,
+      preferredMeetingPlatform:
+        row.preferred_meeting_platform === "zoom" ? "zoom" : "google_meet",
     }
   })
 }
@@ -171,9 +174,9 @@ export async function fetchMentorsFromDatabase(
   }
 
   const selectWithFocus =
-    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectLegacy =
-    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,identity_status,credential_schools,credential_companies,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
 
   let mentorsQuery = supabase.from("mentor_profiles").select(selectWithFocus).eq("is_active", true).order("sessions_count", {
     ascending: false,
@@ -272,13 +275,13 @@ export async function fetchMentorByIdFromDatabase(id: string): Promise<Mentor | 
   const db = supabase
 
   const selectWithFocus =
-    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectLegacy =
-    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,identity_status,credential_schools,credential_companies,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectWithFocusNoCred =
-    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectLegacyNoCred =
-    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
 
   async function queryRow(sel: string) {
     return db.from("mentor_profiles").select(sel).eq("id", id).eq("is_active", true).maybeSingle()

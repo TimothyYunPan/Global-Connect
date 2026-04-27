@@ -53,6 +53,8 @@ export interface Mentor {
    * Public profile only: merged from the career listing row (Discover / Explore → Job).
    */
   publicCareerCredentialCompanies?: string | null
+  /** Mentor's preferred meeting platform for booking links. */
+  preferredMeetingPlatform?: "google_meet" | "zoom" | null
 }
 
 export const INDUSTRIES = ["Tech", "Finance", "Design", "Healthcare", "Education", "Consulting"]
@@ -337,8 +339,15 @@ export interface Appointment {
   createdAt?: string | null
   /** DEV-only: ISO string overriding the appointment expiry time. */
   devExpiresAt?: string | null
+  /** Mentee-provided meeting URL for the session. */
+  meetingLink?: string | null
   /** Inbox kind: synthetic row type for notification display. */
-  inboxKind?: "mentor_cancelled" | "mentee_cancelled" | "thank_you_received" | "pending_completion"
+  inboxKind?:
+    | "mentor_cancelled"
+    | "mentee_cancelled"
+    | "thank_you_received"
+    | "pending_completion"
+    | "availability_request"
 }
 
 export const appointments: Appointment[] = [

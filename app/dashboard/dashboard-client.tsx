@@ -1113,7 +1113,10 @@ function MentorDashboard({
 
   const inboxNotificationsMentor = useMemo(
     () => appointments.filter(
-      (a) => a.inboxKind === "mentee_cancelled" || a.inboxKind === "thank_you_received"
+      (a) =>
+        a.inboxKind === "mentee_cancelled" ||
+        a.inboxKind === "thank_you_received" ||
+        a.inboxKind === "availability_request"
     ),
     [appointments],
   )

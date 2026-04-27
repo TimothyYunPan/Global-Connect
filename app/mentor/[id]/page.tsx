@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
@@ -11,6 +11,7 @@ import {
   Clock,
   Check,
   PenLine,
+  BellRing,
 } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
@@ -58,6 +59,8 @@ function MentorProfileContent({ id }: { id: string }) {
   >(() => createEmptyRollingDateAvailability('UTC'));
   const [availabilitySaving, setAvailabilitySaving] = useState(false);
   const [availabilityDirty, setAvailabilityDirty] = useState(false);
+  const [requestingAvailability, setRequestingAvailability] = useState(false);
+  const [availabilityRequestSent, setAvailabilityRequestSent] = useState(false);
 
   useEffect(() => {
     if (!mentor) return;
@@ -202,6 +205,86 @@ function MentorProfileContent({ id }: { id: string }) {
   }, [pathwaySavedRevision, viewerOwnsProfile, reloadMentor]);
 
   const canEditAsMentor = viewerOwnsProfile && userMode === 'mentor';
+  const normalizedMentorAvailability = useMemo(
+    () =>
+      normalizeAvailabilityFromApi(
+        mentor?.availability ?? {},
+        mentor?.timezone?.trim() || 'UTC',
+      ),
+    [mentor],
+  );
+  const hasOpenAvailability = useMemo(
+    () =>
+      Object.values(normalizedMentorAvailability).some((row) =>
+        row.some((slot) => slot),
+      ),
+    [normalizedMentorAvailability],
+  );
+  const showAvailabilityRequestCta =
+    !canEditAsMentor &&
+    !viewerOwnsProfile &&
+    userMode === 'mentee' &&
+    !hasOpenAvailability;
+
+  const handleRequestNextWeekAvailability = useCallback(async () => {
+    if (!mentor || requestingAvailability) return;
+    setRequestingAvailability(true);
+    try {
+      const message = t(
+        `Hi ${t(mentor.name, mentor.nameZh)}, when you have a chance, would you be open to sharing any available times for next week? Thank you so much!`,
+        `嗨 ${t(mentor.name, mentor.nameZh)}，若您方便的話，想禮貌詢問是否可以開放下週可預約時段？非常感謝您！`,
+      );
+      const res = await fetch('/api/mentor-availability-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mentorProfileId: mentor.id,
+          message,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        if (res.status === 401) {
+          toast.error(t('Please sign in first.', '請先登入後再操作。'));
+          return;
+        }
+        if (res.status === 429) {
+          toast.error(
+            t(
+              'You already sent a recent reminder to this mentor.',
+              '你最近已經提醒過這位 mentor 了，先等等對方回覆喔。',
+            ),
+          );
+          return;
+        }
+        if (res.status === 409) {
+          toast.error(
+            t(
+              'This mentor already has open slots now.',
+              '這位 mentor 目前已經開放可預約時段囉。',
+            ),
+          );
+          await reloadMentor();
+          return;
+        }
+        toast.error(
+          data.error || t('Failed to send request.', '送出提醒失敗，請稍後再試。'),
+        );
+        return;
+      }
+      setAvailabilityRequestSent(true);
+      toast.success(
+        t(
+          'Request sent. Your mentor will receive a polite reminder.',
+          '已送出提醒，mentor 會收到你禮貌的開時段請求。',
+        ),
+      );
+    } catch {
+      toast.error(t('Failed to send request.', '送出提醒失敗，請稍後再試。'));
+    } finally {
+      setRequestingAvailability(false);
+    }
+  }, [mentor, reloadMentor, requestingAvailability, t]);
 
   useEffect(() => {
     if (!canEditAsMentor) setPublicEditOpen(false);
@@ -578,27 +661,68 @@ function MentorProfileContent({ id }: { id: string }) {
                   identityStatus={mentor.identityStatus}
                   credentialSchools={mentor.credentialSchools}
                   credentialCompanies={mentor.credentialCompanies}
+                  mentorPreferredMeetingPlatform={
+                    mentor.preferredMeetingPlatform ?? 'google_meet'
+                  }
                   bookedOccupancy={bookedOccupancy}
                   mode="edit"
                   onToggle={handleToggleAvailabilitySlot}
                 />
               </div>
             ) : (
-              <AvailabilityGrid
-                availability={mentor.availability}
-                mentorTimezone={mentor.timezone}
-                mentorName={t(mentor.name, mentor.nameZh)}
-                mentorProfileId={mentor.id}
-                mentorFocus={mentor.mentorFocus}
-                identityStatus={mentor.identityStatus}
-                credentialSchools={mentor.credentialSchools}
-                credentialCompanies={mentor.credentialCompanies}
-                blockSelfBooking={viewerOwnsProfile}
-                hideSelfBookingBanner={viewerOwnsProfile}
-                bookedOccupancy={bookedOccupancy}
-                onBookingConfirmed={() => void reloadMentor()}
-                mode="book"
-              />
+              <div className="space-y-4">
+                {showAvailabilityRequestCta && (
+                  <div className="rounded-md border border-border bg-secondary/40 p-4">
+                    <p className="text-sm text-foreground">
+                      {t(
+                        'This mentor currently has no open slots.',
+                        '這位 mentor 目前沒有開放時段。',
+                      )}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {t(
+                        'You can send a polite reminder and ask whether they might open times next week.',
+                        '你可以禮貌提醒對方，詢問是否方便開放下週可預約時段。',
+                      )}
+                    </p>
+                    <Button
+                      type="button"
+                      className="mt-3 gap-1.5"
+                      variant="outline"
+                      disabled={requestingAvailability || availabilityRequestSent}
+                      onClick={() => void handleRequestNextWeekAvailability()}
+                    >
+                      <BellRing className="h-3.5 w-3.5" />
+                      {availabilityRequestSent
+                        ? t('Reminder sent', '已送出提醒')
+                        : requestingAvailability
+                          ? t('Sending...', '送出中…')
+                          : t(
+                              'Kindly ask for next-week availability',
+                              '禮貌詢問下週可預約時段',
+                            )}
+                    </Button>
+                  </div>
+                )}
+                <AvailabilityGrid
+                  availability={mentor.availability}
+                  mentorTimezone={mentor.timezone}
+                  mentorName={t(mentor.name, mentor.nameZh)}
+                  mentorProfileId={mentor.id}
+                  mentorFocus={mentor.mentorFocus}
+                  identityStatus={mentor.identityStatus}
+                  credentialSchools={mentor.credentialSchools}
+                  credentialCompanies={mentor.credentialCompanies}
+                  mentorPreferredMeetingPlatform={
+                    mentor.preferredMeetingPlatform ?? 'google_meet'
+                  }
+                  blockSelfBooking={viewerOwnsProfile}
+                  hideSelfBookingBanner={viewerOwnsProfile}
+                  bookedOccupancy={bookedOccupancy}
+                  onBookingConfirmed={() => void reloadMentor()}
+                  mode="book"
+                />
+              </div>
             )}
           </div>
         </div>

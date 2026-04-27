@@ -376,12 +376,14 @@ export function OptionalProfileExtras(props: {
   identityDetails: string
   credentialSchools: string
   credentialCompanies: string
+  preferredMeetingPlatform: "google_meet" | "zoom"
   onPatch: (
     patch: Partial<{
       identityCitizen: boolean
       identityDetails: string
       credentialSchools: string
       credentialCompanies: string
+      preferredMeetingPlatform: "google_meet" | "zoom"
     }>
   ) => void
   t: (en: string, zh: string) => string
@@ -393,6 +395,7 @@ export function OptionalProfileExtras(props: {
     identityDetails,
     credentialSchools,
     credentialCompanies,
+    preferredMeetingPlatform,
     onPatch,
     t,
   } = props
@@ -482,6 +485,38 @@ export function OptionalProfileExtras(props: {
           />
         </div>
       )}
+
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">
+          {t("Preferred meeting platform", "偏好會議平台")}
+          <RequiredStar />
+        </Label>
+        <Select
+          value={preferredMeetingPlatform}
+          onValueChange={(value) =>
+            onPatch({
+              preferredMeetingPlatform:
+                value === "zoom" ? "zoom" : "google_meet",
+            })
+          }
+        >
+          <SelectTrigger className="border-border w-full min-w-0">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="google_meet">
+              {t("Google Meet", "Google Meet")}
+            </SelectItem>
+            <SelectItem value="zoom">{t("Zoom", "Zoom")}</SelectItem>
+          </SelectContent>
+        </Select>
+        <p className="text-[10px] leading-relaxed text-muted-foreground">
+          {t(
+            "Mentees will be required to provide a valid link for this platform when booking.",
+            "學員預約時會被要求提供此平台的有效連結。",
+          )}
+        </p>
+      </div>
     </div>
   )
 }

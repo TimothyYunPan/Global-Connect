@@ -49,6 +49,7 @@ interface MentorOnboardingPayload {
   industry?: string
   /** Applied to every mentor_profiles row for this user (Discover languages). */
   mentorLanguages?: string[]
+  preferredMeetingPlatform?: "google_meet" | "zoom"
 }
 
 function normalizeMentorFoci(payload: Partial<MentorOnboardingPayload>): ("study" | "career")[] | null {
@@ -324,13 +325,13 @@ export async function GET(request: Request) {
     const focus = focusParam === "career" ? "career" : "study"
 
     const selectDual =
-      "id,title,title_zh,company,origin,destination,timezone,industry,mentor_focus,identity_status,credential_schools,credential_companies,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+      "id,title,title_zh,company,origin,destination,timezone,industry,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
     const selectLegacy =
-      "id,title,title_zh,company,origin,destination,timezone,industry,identity_status,credential_schools,credential_companies,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+      "id,title,title_zh,company,origin,destination,timezone,industry,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
     const selectDualNoCred =
-      "id,title,title_zh,company,origin,destination,timezone,industry,mentor_focus,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+      "id,title,title_zh,company,origin,destination,timezone,industry,mentor_focus,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
     const selectLegacyNoCred =
-      "id,title,title_zh,company,origin,destination,timezone,industry,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+      "id,title,title_zh,company,origin,destination,timezone,industry,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
 
     let mp: Record<string, unknown> | null = null
     let mpError: PostgrestError | null = null
@@ -491,6 +492,7 @@ export async function GET(request: Request) {
         bioZh: typeof profRow?.bio_zh === "string" ? profRow.bio_zh : typeof profRow?.bio === "string" ? profRow.bio : "",
         headlineEn: st?.title ?? "",
         headlineZh: (typeof st?.title_zh === "string" && st.title_zh.trim() ? st.title_zh : st?.title) ?? "",
+        preferredMeetingPlatform: "google_meet",
         mentorTags: [] as Array<{ tag: string; tagZh: string | null }>,
       })
     }
@@ -647,6 +649,8 @@ export async function GET(request: Request) {
         bioZh: profiles?.bio_zh ?? profiles?.bio ?? "",
         headlineEn: titleRaw ?? "",
         headlineZh: (typeof titleZhRaw === "string" && titleZhRaw.trim() ? titleZhRaw : titleRaw) ?? "",
+        preferredMeetingPlatform:
+          mp.preferred_meeting_platform === "zoom" ? "zoom" : "google_meet",
         mentorTags,
       })
   } catch (error) {
@@ -847,6 +851,8 @@ export async function POST(request: Request) {
       typeof payload.credentialCompanies === "string" && payload.credentialCompanies.trim()
         ? payload.credentialCompanies.trim()
         : null
+    const preferredMeetingPlatform =
+      payload.preferredMeetingPlatform === "zoom" ? "zoom" : "google_meet"
 
     let primaryMentorId: string | null = null
 
@@ -919,6 +925,7 @@ export async function POST(request: Request) {
         identity_status: identityStatus,
         credential_schools: credentialSchools,
         credential_companies: credentialCompanies,
+        preferred_meeting_platform: preferredMeetingPlatform,
       }
 
       const {

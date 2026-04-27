@@ -32,8 +32,10 @@ import {
 } from '@/lib/appointment-row-fields';
 
 const APPOINTMENT_SELECT_WITH_STAGE =
-  'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage';
+  'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,meeting_link';
 const APPOINTMENT_SELECT_LEGACY =
+  'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link';
+const APPOINTMENT_SELECT_LEGACY_NO_LINK =
   'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message';
 
 type AppointmentInsertedRow = {
@@ -47,6 +49,7 @@ type AppointmentInsertedRow = {
   type: Appointment['type'];
   message: string | null;
   booking_stage?: string | null;
+  meeting_link?: string | null;
 };
 
 const DAY_NAMES = GRID_DAY_NAMES;
@@ -57,7 +60,20 @@ type MentorProfileJoin = {
   profile_id: string;
   mentor_focus: string | null;
   timezone?: string | null;
+  preferred_meeting_platform?: string | null;
   profiles: { full_name: string; full_name_zh: string | null } | null;
+};
+
+type MentorAvailabilityRequestRow = {
+  id: string;
+  mentor_profile_id: string;
+  message: string;
+  created_at: string | null;
+  profiles: ProfileJoinRow | ProfileJoinRow[] | null;
+  mentor_profiles:
+    | { timezone?: string | null }
+    | { timezone?: string | null }[]
+    | null;
 };
 
 function laneFromRow(focus: string | null): BookingDomainId {
@@ -116,6 +132,7 @@ export async function POST(request: Request) {
     day?: string;
     slotIndex?: number;
     message?: string;
+    meetingLink?: string;
     bookingStage?: string;
     devExpiresAt?: string;
     devMode?: boolean;
@@ -128,6 +145,8 @@ export async function POST(request: Request) {
   const day = typeof body.day === 'string' ? body.day.trim() : '';
   const slotIndex = typeof body.slotIndex === 'number' ? body.slotIndex : NaN;
   const message = typeof body.message === 'string' ? body.message.trim() : '';
+  const meetingLink =
+    typeof body.meetingLink === 'string' ? body.meetingLink.trim() : '';
   const rawStage =
     typeof body.bookingStage === 'string' ? body.bookingStage.trim() : '';
   const devExpiresAt =
@@ -162,7 +181,6 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-
   const { data: menteeProfile, error: menteeError } = await supabase
     .from('mentee_profiles')
     .select('id')
@@ -182,7 +200,7 @@ export async function POST(request: Request) {
   const { data: mentorRow, error: mentorError } = await supabase
     .from('mentor_profiles')
     .select(
-      'id, profile_id, mentor_focus, timezone, profiles!inner(full_name, full_name_zh)',
+      'id, profile_id, mentor_focus, timezone, preferred_meeting_platform, profiles!inner(full_name, full_name_zh)',
     )
     .eq('id', mentorProfileId)
     .maybeSingle();
@@ -221,6 +239,25 @@ export async function POST(request: Request) {
     typeof m.timezone === 'string' && m.timezone.trim() !== ''
       ? m.timezone.trim()
       : 'UTC';
+  const preferredPlatform =
+    m.preferred_meeting_platform === 'zoom' ? 'zoom' : 'google_meet';
+  if (!devMode) {
+    const validLink =
+      preferredPlatform === 'zoom'
+        ? /^https?:\/\/([a-z0-9-]+\.)?zoom\.us\/.+/i.test(meetingLink)
+        : /^https?:\/\/meet\.google\.com\/.+/i.test(meetingLink);
+    if (!validLink) {
+      return NextResponse.json(
+        {
+          error:
+            preferredPlatform === 'zoom'
+              ? 'Please provide a valid Zoom link.'
+              : 'Please provide a valid Google Meet link.',
+        },
+        { status: 400 },
+      );
+    }
+  }
 
   // Dev mode: use a special DEV time_slot encoding the start time (now), expires in 1 min
   if (devMode) {
@@ -323,7 +360,9 @@ export async function POST(request: Request) {
     time_slot: timeSlot,
     status: 'confirmed' as const,
     type: 'sent' as const,
-    message,
+    message:
+      `${message}\n\nMeeting link (${preferredPlatform === 'zoom' ? 'Zoom' : 'Google Meet'}): ${meetingLink}`.trim(),
+    meeting_link: meetingLink || null,
     booking_stage: bookingStage,
   };
 
@@ -345,6 +384,16 @@ export async function POST(request: Request) {
       .from('appointments')
       .insert(withoutStage)
       .select(APPOINTMENT_SELECT_LEGACY)
+      .maybeSingle();
+    inserted = attempt.data as AppointmentInsertedRow | null;
+    insertError = attempt.error;
+  }
+  if (insertError && isSupabaseMissingColumn(insertError, 'meeting_link')) {
+    const { meeting_link: _omitMeeting, ...withoutMeeting } = insertPayload;
+    attempt = await supabase
+      .from('appointments')
+      .insert(withoutMeeting)
+      .select(APPOINTMENT_SELECT_LEGACY_NO_LINK)
       .maybeSingle();
     inserted = attempt.data as AppointmentInsertedRow | null;
     insertError = attempt.error;
@@ -379,6 +428,7 @@ export async function POST(request: Request) {
       status: row.status,
       type: row.type,
       message: row.message ?? '',
+      meetingLink: row.meeting_link ?? null,
       bookingStage: stageOut,
       mentorFocus,
     },
@@ -435,7 +485,7 @@ export async function GET(request: Request) {
     let listFirst = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,profiles(full_name,full_name_zh),mentor_profiles(mentor_focus,timezone)',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,profiles(full_name,full_name_zh),mentor_profiles(mentor_focus,timezone)',
       )
       .in('mentor_profile_id', mentorIds)
       .order('date', { ascending: true });
@@ -452,7 +502,7 @@ export async function GET(request: Request) {
       const listFallback = await supabase
         .from('appointments')
         .select(
-          'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,cancellation_reason,cancelled_by,created_at,profiles(full_name,full_name_zh),mentor_profiles(mentor_focus,timezone)',
+          'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,cancellation_reason,cancelled_by,created_at,profiles(full_name,full_name_zh),mentor_profiles(mentor_focus,timezone)',
         )
         .in('mentor_profile_id', mentorIds)
         .order('date', { ascending: true });
@@ -479,6 +529,7 @@ export async function GET(request: Request) {
       status: Appointment['status'];
       type: Appointment['type'];
       message: string | null;
+      meeting_link?: string | null;
       booking_stage?: string | null;
       cancellation_reason?: string | null;
       cancelled_by?: string | null;
@@ -511,6 +562,7 @@ export async function GET(request: Request) {
         status: row.status,
         type: 'received' as const,
         message: row.message ?? '',
+        meetingLink: row.meeting_link ?? null,
         bookingStage: row.booking_stage ?? null,
         mentorFocus: parseAppointmentMentorFocus(
           row.mentor_profiles,
@@ -538,6 +590,60 @@ export async function GET(request: Request) {
       withMenteeCancellationInbox(appointmentsMapped),
     );
 
+    const { data: availabilityRequestsRaw, error: availabilityReqErr } =
+      await supabase
+        .from('mentor_availability_requests')
+        .select(
+          'id,mentor_profile_id,message,created_at,profiles!mentor_availability_requests_mentee_profile_id_fkey(full_name,full_name_zh),mentor_profiles!inner(timezone)',
+        )
+        .in('mentor_profile_id', mentorIds)
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+    if (availabilityReqErr) {
+      return NextResponse.json(
+        { error: availabilityReqErr.message },
+        { status: 500 },
+      );
+    }
+
+    const availabilityNotifications = (
+      Array.isArray(availabilityRequestsRaw) ? availabilityRequestsRaw : []
+    ).map((row) => {
+      const req = row as MentorAvailabilityRequestRow;
+      const profile = profilesJoinOne(req.profiles);
+      const createdDate =
+        typeof req.created_at === 'string' && req.created_at.length >= 10
+          ? req.created_at.slice(0, 10)
+          : new Date().toISOString().slice(0, 10);
+      const timezone = parseAppointmentTimezone(req.mentor_profiles) || 'UTC';
+      const menteeNameRaw =
+        profile?.full_name?.trim() || profile?.full_name_zh?.trim() || 'Mentee';
+      return {
+        id: req.id,
+        mentorId: req.mentor_profile_id,
+        mentorName: 'Mentor',
+        mentorNameZh: '導師',
+        menteeName: menteeNameRaw,
+        menteeNameZh: profile?.full_name_zh?.trim() || menteeNameRaw || '學員',
+        date: createdDate,
+        timeSlot: '00:00',
+        status: 'confirmed' as const,
+        type: 'received' as const,
+        message: req.message,
+        bookingStage: null,
+        mentorFocus: null,
+        mentorTimezone: timezone,
+        createdAt: req.created_at,
+        inboxKind: 'availability_request' as const,
+      } satisfies Appointment;
+    });
+
+    const appointmentsWithAvailabilityRequests = [
+      ...appointments,
+      ...availabilityNotifications,
+    ];
+
     const countByStatusMentor = async (status: Appointment['status']) => {
       const { count } = await supabase
         .from('appointments')
@@ -556,7 +662,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json(
       {
-        appointments,
+        appointments: appointmentsWithAvailabilityRequests,
         metrics: {
           pending: pendingM,
           confirmed: confirmedM,
@@ -613,7 +719,8 @@ export async function GET(request: Request) {
     time_slot: string;
     status: Appointment['status'];
     type: Appointment['type'];
-    message: string | null;
+      message: string | null;
+      meeting_link?: string | null;
     booking_stage?: string | null;
     cancellation_reason?: string | null;
     cancelled_by?: string | null;
@@ -641,6 +748,7 @@ export async function GET(request: Request) {
       /** Mentee-scope rows are always outbound bookings; DB may legacy-store `received`. */
       type: 'sent' as const,
       message: row.message ?? '',
+      meetingLink: row.meeting_link ?? null,
       bookingStage: row.booking_stage ?? null,
       mentorFocus: parseAppointmentMentorFocus(
         row.mentor_profiles,

@@ -45,8 +45,11 @@ function NotificationItem({
   const isMenteeCancelled = appt.inboxKind === "mentee_cancelled"
   const isThankYou = appt.inboxKind === "thank_you_received"
   const isPendingCompletion = appt.inboxKind === "pending_completion"
+  const isAvailabilityRequest = appt.inboxKind === "availability_request"
 
-  const counterpartyName = isMenteeCancelled || isThankYou
+  const counterpartyName = isAvailabilityRequest
+    ? (appt.menteeName ?? "Mentee")
+    : isMenteeCancelled || isThankYou
     ? (appt.menteeName ?? "Mentee")
     : (appt.mentorName ?? "Mentor")
   const initials = counterpartyName
@@ -62,10 +65,14 @@ function NotificationItem({
       ? t("confirmed your coffee chat happened", "確認了你們的 coffee chat 進行了")
       : isPendingCompletion
         ? t("session ended — awaiting confirmation", "場次已結束，等待確認")
+      : isAvailabilityRequest
+        ? t("is hoping you can open some availability next week", "希望你下週可以開放一些可預約時段")
         : t("cancelled your booking", "取消了你的預約")
 
   const reason = isThankYou
     ? (appt.thankYouNote?.trim() ?? "")
+    : isAvailabilityRequest
+      ? (appt.message?.trim() ?? "")
     : (!isPendingCompletion ? appt.cancellationReason?.trim() ?? "" : "")
 
   // pending_completion is always unread; expanding never marks it read
@@ -183,7 +190,11 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
       const json = await res.json()
       const data: Appointment[] = Array.isArray(json) ? json : (json.appointments ?? [])
       const inbox = data.filter(
-        (a) => a.inboxKind === "mentor_cancelled" || a.inboxKind === "mentee_cancelled" || a.inboxKind === "thank_you_received"
+        (a) =>
+          a.inboxKind === "mentor_cancelled" ||
+          a.inboxKind === "mentee_cancelled" ||
+          a.inboxKind === "thank_you_received" ||
+          a.inboxKind === "availability_request"
       )
       // Synthetic pending-completion rows: show when this user hasn't confirmed yet.
       // Mentee (type=sent): confirmed+expired, or completed-by-mentor only.

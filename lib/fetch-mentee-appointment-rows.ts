@@ -13,7 +13,7 @@ export async function fetchMenteeAppointmentRawRows(
   let listFirst = await supabase
     .from('appointments')
     .select(
-      'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,mentor_profiles(mentor_focus,timezone)',
+      'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,mentor_profiles(mentor_focus,timezone)',
     )
     .eq('mentee_journey_id', menteeJourneyId)
     .order('date', { ascending: true });
@@ -29,7 +29,7 @@ export async function fetchMenteeAppointmentRawRows(
     const listFallback = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,completed_by,thank_you_note,status,type,message,booking_stage,cancellation_reason,cancelled_by,created_at,mentor_profiles(mentor_focus,timezone)',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,completed_by,thank_you_note,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,created_at,mentor_profiles(mentor_focus,timezone)',
       )
       .eq('mentee_journey_id', menteeJourneyId)
       .order('date', { ascending: true });
@@ -41,7 +41,7 @@ export async function fetchMenteeAppointmentRawRows(
     const listFallback = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,cancellation_reason,cancelled_by,created_at,mentor_profiles(mentor_focus)',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,cancellation_reason,cancelled_by,created_at,mentor_profiles(mentor_focus)',
       )
       .eq('mentee_journey_id', menteeJourneyId)
       .order('date', { ascending: true });
@@ -53,7 +53,7 @@ export async function fetchMenteeAppointmentRawRows(
     const listFallback = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,cancellation_reason,created_at,mentor_profiles(mentor_focus)',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,created_at,mentor_profiles(mentor_focus)',
       )
       .eq('mentee_journey_id', menteeJourneyId)
       .order('date', { ascending: true });
@@ -65,7 +65,7 @@ export async function fetchMenteeAppointmentRawRows(
     const listFallback = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,cancelled_by,created_at,mentor_profiles(mentor_focus)',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancelled_by,created_at,mentor_profiles(mentor_focus)',
       )
       .eq('mentee_journey_id', menteeJourneyId)
       .order('date', { ascending: true });
@@ -77,7 +77,7 @@ export async function fetchMenteeAppointmentRawRows(
     const withoutEmbed = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,cancellation_reason,cancelled_by,created_at',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,created_at',
       )
       .eq('mentee_journey_id', menteeJourneyId)
       .order('date', { ascending: true });
@@ -89,7 +89,7 @@ export async function fetchMenteeAppointmentRawRows(
     const minimal = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,cancellation_reason,cancelled_by,created_at',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,cancellation_reason,cancelled_by,created_at',
       )
       .eq('mentee_journey_id', menteeJourneyId)
       .order('date', { ascending: true });

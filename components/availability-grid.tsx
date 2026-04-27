@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -51,6 +52,7 @@ interface AvailabilityGridProps {
   identityStatus?: string | null
   credentialSchools?: string | null
   credentialCompanies?: string | null
+  mentorPreferredMeetingPlatform?: "google_meet" | "zoom" | null
   /** When true, visiting user owns this mentor profile — booking is disabled. */
   blockSelfBooking?: boolean
   /** When true with `blockSelfBooking`, slots stay disabled but the explanatory banner is hidden (e.g. own public profile). */
@@ -90,6 +92,7 @@ export function AvailabilityGrid({
   identityStatus,
   credentialSchools,
   credentialCompanies,
+  mentorPreferredMeetingPlatform = "google_meet",
   blockSelfBooking = false,
   hideSelfBookingBanner = false,
   bookedOccupancy = [],
@@ -138,6 +141,10 @@ export function AvailabilityGrid({
   }, [lane])
   const [bookingSuccess, setBookingSuccess] = useState(false)
   const [bookingSubmitting, setBookingSubmitting] = useState(false)
+  const [meetingLink, setMeetingLink] = useState("")
+
+  const preferredPlatform = mentorPreferredMeetingPlatform === "zoom" ? "zoom" : "google_meet"
+  const platformLabel = preferredPlatform === "zoom" ? "Zoom" : "Google Meet"
 
   const fillTemplateOutline = useCallback(() => {
     const label = BOOKING_STAGE_LABELS[bookingStage]
@@ -176,6 +183,7 @@ export function AvailabilityGrid({
     setBookingOpen(true)
     setBookingSuccess(false)
     setMessage("")
+    setMeetingLink("")
     setBookingStage(defaultBookingStageForDomain(lane) as BookingStageId)
   }
 
@@ -202,6 +210,7 @@ export function AvailabilityGrid({
           calendarDate: selectedSlot.dateIso,
           slotIndex: selectedSlot.slot,
           message: message.trim(),
+          meetingLink: meetingLink.trim(),
           bookingStage,
         }),
       })
@@ -302,7 +311,25 @@ export function AvailabilityGrid({
           </div>
 
           {/* Time rows */}
-          {TIME_SLOTS.map((time, slotIndex) => (
+          {TIME_SLOTS.flatMap((time, slotIndex) => {
+            const sectionLabel =
+              slotIndex === 0 ? t("Night", "深夜")
+              : slotIndex === 6 ? t("Morning", "早")
+              : slotIndex === 12 ? t("Afternoon", "下午")
+              : slotIndex === 18 ? t("Evening", "晚")
+              : null
+            const rows = []
+            if (sectionLabel) {
+              rows.push(
+                <div
+                  key={`section-${slotIndex}`}
+                  className="mt-3 mb-1 pl-1 text-[10px] font-semibold text-muted-foreground tracking-wide"
+                >
+                  {sectionLabel}
+                </div>
+              )
+            }
+            rows.push(
             <div
               key={time}
               className="mb-1 gap-1"
@@ -362,7 +389,9 @@ export function AvailabilityGrid({
                 )
               })}
             </div>
-          ))}
+            )
+            return rows
+          })}
         </div>
       </div>
 
@@ -529,6 +558,30 @@ export function AvailabilityGrid({
                   </Button>
                 </div>
 
+                <div>
+                  <Label className="text-sm">
+                    {t(
+                      `${platformLabel} link (optional)`,
+                      `${platformLabel} 連結（選填）`,
+                    )}
+                  </Label>
+                  <Input
+                    className="mt-1.5 border-border text-sm"
+                    placeholder={
+                      preferredPlatform === "zoom"
+                        ? "https://zoom.us/j/..."
+                        : "https://meet.google.com/..."
+                    }
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                  />
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {t(
+                      `This mentor prefers ${platformLabel}. Please share that platform link for this time slot.`,
+                      `這位 mentor 偏好使用 ${platformLabel}，請提供該平台在此時段的會議連結。`,
+                    )}
+                  </p>
+                </div>
                 <div>
                   <Label className="text-sm">{t("Message", "留言")}</Label>
                   <Textarea
