@@ -2,10 +2,11 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Menu, X, ArrowLeftRight } from "lucide-react"
+import { Menu, X, ArrowLeftRight, Bell } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { NotificationSidebar } from "@/components/notification-sidebar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,7 +30,9 @@ export function SiteHeader() {
     authUser,
     authLoading,
     signOut,
+    notificationCount,
   } = useAppContext()
+  const [notificationOpen, setNotificationOpen] = useState(false)
   const pathname = usePathname()
   const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -85,6 +88,7 @@ export function SiteHeader() {
   }
 
   return (
+    <>
     <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-sm supports-[backdrop-filter]:bg-background/80">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 lg:px-8">
         {/* Logo */}
@@ -149,32 +153,46 @@ export function SiteHeader() {
           )}
 
           {!authLoading && authUser && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring">
-                  <Avatar className="h-8 w-8 border border-border">
-                    <AvatarImage src={userAvatarUrl} alt={userDisplayName} />
-                    <AvatarFallback className="bg-secondary text-xs font-medium text-foreground">
-                      {userInitials || "AL"}
-                    </AvatarFallback>
-                  </Avatar>
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48 border-border">
-                <DropdownMenuItem asChild>
-                  <Link href="/profile">{t("Profile", "个人资料")}</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/dashboard">{t("Dashboard", "控制台")}</Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={handleSignOut}
-                >
-                  {t("Sign out", "退出")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <>
+              {/* Notification bell */}
+              <button
+                onClick={() => setNotificationOpen(true)}
+                className="relative rounded-sm p-1 text-muted-foreground transition-colors hover:text-foreground"
+                aria-label={t("Notifications", "通知")}
+              >
+                <Bell className="h-4.5 w-4.5" />
+                {notificationCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-0.5 text-[9px] font-semibold text-background tabular-nums">
+                    {notificationCount > 99 ? "99+" : notificationCount}
+                  </span>
+                )}
+              </button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring">
+                    <Avatar className="h-8 w-8 border border-border">
+                      <AvatarImage src={userAvatarUrl} alt={userDisplayName} />
+                      <AvatarFallback className="bg-secondary text-xs font-medium text-foreground">
+                        {userInitials || "AL"}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48 border-border">
+                  <DropdownMenuItem asChild>
+                    <Link href="/profile">{t("Profile", "个人资料")}</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/dashboard">{t("Dashboard", "控制台")}</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleSignOut}>
+                    {t("Sign out", "退出")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
           )}
 
           {/* Language toggle */}
@@ -326,5 +344,12 @@ export function SiteHeader() {
         </div>
       )}
     </header>
+
+    <NotificationSidebar
+      open={notificationOpen}
+      onOpenChange={setNotificationOpen}
+      userName={userDisplayName}
+    />
+    </>
   )
 }

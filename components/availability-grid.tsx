@@ -187,6 +187,32 @@ export function AvailabilityGrid({
     setBookingStage(defaultBookingStageForDomain(lane) as BookingStageId)
   }
 
+  const handleDevBook = async () => {
+    if (!mentorProfileId) return
+    setBookingSubmitting(true)
+    try {
+      const res = await fetch("/api/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mentorProfileId, devMode: true }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        toast.error(data.error || "Dev booking failed.")
+        return
+      }
+      setBookingSuccess(true)
+      onBookingConfirmed?.()
+      setTimeout(() => {
+        setBookingOpen(false)
+        setSelectedSlot(null)
+        setBookingSuccess(false)
+      }, 2000)
+    } finally {
+      setBookingSubmitting(false)
+    }
+  }
+
   const handleBook = async () => {
     if (!selectedSlot || !message.trim()) return
 
@@ -314,9 +340,9 @@ export function AvailabilityGrid({
           {TIME_SLOTS.flatMap((time, slotIndex) => {
             const sectionLabel =
               slotIndex === 0 ? t("Night", "深夜")
-              : slotIndex === 6 ? t("Morning", "早")
+              : slotIndex === 6 ? t("Morning", "早上")
               : slotIndex === 12 ? t("Afternoon", "下午")
-              : slotIndex === 18 ? t("Evening", "晚")
+              : slotIndex === 18 ? t("Evening", "晚上")
               : null
             const rows = []
             if (sectionLabel) {
@@ -420,6 +446,21 @@ export function AvailabilityGrid({
               {t("Booked", "已預約")}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Dev: instant 1-min test booking */}
+      {process.env.NODE_ENV === "development" && mode === "book" && mentorProfileId && (
+        <div className="mt-4 flex items-center gap-2 rounded-sm border border-dashed border-border px-3 py-2">
+          <span className="text-[10px] font-mono text-muted-foreground">DEV</span>
+          <button
+            type="button"
+            disabled={bookingSubmitting}
+            onClick={() => void handleDevBook()}
+            className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors disabled:opacity-50"
+          >
+            Book 1-min test session (expires ~1 min)
+          </button>
         </div>
       )}
 
