@@ -14,6 +14,24 @@ type UserMode = "mentee" | "mentor"
 /** Persists dashboard/header role; must not reuse `mentor_profiles.is_active` (that flag controls Discover listing). */
 const USER_MODE_STORAGE_KEY = "global_connect_user_mode"
 
+const NOTIFICATIONS_READ_KEY = "gc_notifications_read"
+
+function loadReadIds(): Set<string> {
+  if (typeof window === "undefined") return new Set()
+  try {
+    const raw = window.localStorage.getItem(NOTIFICATIONS_READ_KEY)
+    if (!raw) return new Set()
+    return new Set(JSON.parse(raw) as string[])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveReadIds(ids: Set<string>) {
+  if (typeof window === "undefined") return
+  window.localStorage.setItem(NOTIFICATIONS_READ_KEY, JSON.stringify(Array.from(ids)))
+}
+
 function readStoredUserMode(): UserMode | null {
   if (typeof window === "undefined") return null
   const raw = window.localStorage.getItem(USER_MODE_STORAGE_KEY)
@@ -65,6 +83,10 @@ interface AppContextType {
   authUser: User | null
   authLoading: boolean
   signOut: () => Promise<void>
+  notificationCount: number
+  setNotificationCount: (count: number) => void
+  isNotificationRead: (id: string) => boolean
+  markNotificationsRead: (ids: string[]) => void
 }
 
 const AppContext = createContext<AppContextType>({
@@ -86,6 +108,10 @@ const AppContext = createContext<AppContextType>({
   authUser: null,
   authLoading: true,
   signOut: async () => {},
+  notificationCount: 0,
+  setNotificationCount: () => {},
+  isNotificationRead: () => false,
+  markNotificationsRead: () => {},
 })
 
 export function useAppContext() {
@@ -252,6 +278,20 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }
   }, [supabase, hydrateMentorState])
 
+  const [notificationCount, setNotificationCount] = useState(0)
+  const [readNotificationIds, setReadNotificationIds] = useState<Set<string>>(() => loadReadIds())
+
+  const isNotificationRead = useCallback((id: string) => readNotificationIds.has(id), [readNotificationIds])
+
+  const markNotificationsRead = useCallback((ids: string[]) => {
+    setReadNotificationIds((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) next.add(id)
+      saveReadIds(next)
+      return next
+    })
+  }, [])
+
   const signOut = useCallback(async () => {
     if (!supabase) return
     await supabase.auth.signOut()
@@ -284,6 +324,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
           authUser,
           authLoading,
           signOut,
+          notificationCount,
+          setNotificationCount,
+          isNotificationRead,
+          markNotificationsRead,
         }}
       >
         <div className="flex min-h-screen flex-col bg-background">

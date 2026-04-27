@@ -1,233 +1,288 @@
-"use client"
+'use client';
 
-import { use, useCallback, useEffect, useRef, useState } from "react"
-import Link from "next/link"
-import { toast } from "sonner"
-import { ArrowLeft, Loader2, MessageSquare, Globe, Clock, Check, PenLine } from "lucide-react"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Separator } from "@/components/ui/separator"
-import { Button } from "@/components/ui/button"
-import { PathwayTimeline } from "@/components/pathway-timeline"
-import { AvailabilityGrid } from "@/components/availability-grid"
-import { BecomeMentorModal } from "@/components/become-mentor-modal"
-import { MentorProfileEditDialog } from "@/components/mentor-public-edit-dialog"
-import { useAppContext } from "@/components/app-providers"
-import { useI18n } from "@/lib/i18n"
-import type { Mentor } from "@/lib/data"
+import { use, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
+import {
+  ArrowLeft,
+  Loader2,
+  MessageSquare,
+  Globe,
+  Clock,
+  Check,
+  PenLine,
+} from 'lucide-react';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Separator } from '@/components/ui/separator';
+import { Button } from '@/components/ui/button';
+import { PathwayTimeline } from '@/components/pathway-timeline';
+import { AvailabilityGrid } from '@/components/availability-grid';
+import { BecomeMentorModal } from '@/components/become-mentor-modal';
+import { MentorProfileEditDialog } from '@/components/mentor-public-edit-dialog';
+import { useAppContext } from '@/components/app-providers';
+import { useI18n } from '@/lib/i18n';
+import type { Mentor } from '@/lib/data';
 import {
   milestoneListMeta,
   multilineToListItems,
   publicProfileCompanyLines,
   publicProfileSchoolLines,
-} from "@/lib/mentor-profile-display"
+} from '@/lib/mentor-profile-display';
 import {
   createEmptyRollingDateAvailability,
   normalizeAvailabilityFromApi,
-} from "@/lib/mentor-availability-grid"
+} from '@/lib/mentor-availability-grid';
 
-function displayMentorHeadline(mentor: Mentor, t: (en: string, zh: string) => string) {
-  const co = mentor.company?.trim()
-  const titlePart = t(mentor.title, mentor.titleZh).trim()
-  return titlePart
+function displayMentorHeadline(
+  mentor: Mentor,
+  t: (en: string, zh: string) => string,
+) {
+  const co = mentor.company?.trim();
+  const titlePart = t(mentor.title, mentor.titleZh).trim();
+  return titlePart;
 }
 
 function MentorProfileContent({ id }: { id: string }) {
-  const { t } = useI18n()
-  const { pathwaySavedRevision, userMode } = useAppContext()
-  const [allMentors, setAllMentors] = useState<Mentor[]>([])
-  const [mentor, setMentor] = useState<Mentor | null>(null)
-  const [profileLoading, setProfileLoading] = useState(true)
-  const [viewerOwnsProfile, setViewerOwnsProfile] = useState(false)
-  const [publicEditOpen, setPublicEditOpen] = useState(false)
-  const [bookedOccupancy, setBookedOccupancy] = useState<{ date: string; time_slot: string }[]>([])
-  const [availabilityEdit, setAvailabilityEdit] = useState<Record<string, boolean[]>>(() =>
-    createEmptyRollingDateAvailability("UTC"),
-  )
-  const [availabilitySaving, setAvailabilitySaving] = useState(false)
+  const { t } = useI18n();
+  const { pathwaySavedRevision, userMode } = useAppContext();
+  const [allMentors, setAllMentors] = useState<Mentor[]>([]);
+  const [mentor, setMentor] = useState<Mentor | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [viewerOwnsProfile, setViewerOwnsProfile] = useState(false);
+  const [publicEditOpen, setPublicEditOpen] = useState(false);
+  const [bookedOccupancy, setBookedOccupancy] = useState<
+    { date: string; time_slot: string }[]
+  >([]);
+  const [availabilityEdit, setAvailabilityEdit] = useState<
+    Record<string, boolean[]>
+  >(() => createEmptyRollingDateAvailability('UTC'));
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+  const [availabilityDirty, setAvailabilityDirty] = useState(false);
 
   useEffect(() => {
-    if (!mentor) return
-    const tz = mentor.timezone?.trim() || "UTC"
-    setAvailabilityEdit(normalizeAvailabilityFromApi(mentor.availability ?? {}, tz))
-  }, [mentor])
+    if (!mentor) return;
+    const tz = mentor.timezone?.trim() || 'UTC';
+    setAvailabilityEdit(
+      normalizeAvailabilityFromApi(mentor.availability ?? {}, tz),
+    );
+  }, [mentor]);
 
   useEffect(() => {
-    let mounted = true
-    setProfileLoading(true)
-    setMentor(null)
-    setViewerOwnsProfile(false)
+    let mounted = true;
+    setProfileLoading(true);
+    setMentor(null);
+    setViewerOwnsProfile(false);
     async function loadProfile() {
       try {
-        const mentorRes = await fetch(`/api/mentors/${id}`)
+        const mentorRes = await fetch(`/api/mentors/${id}`);
         if (!mentorRes.ok) {
-          return
+          return;
         }
         const mentorData = (await mentorRes.json()) as {
-          mentor?: Mentor
-          viewerOwnsProfile?: boolean
-          bookedSlots?: { date: string; time_slot: string }[]
-        }
+          mentor?: Mentor;
+          viewerOwnsProfile?: boolean;
+          bookedSlots?: { date: string; time_slot: string }[];
+        };
         if (mounted && mentorData.mentor) {
-          setMentor(mentorData.mentor)
-          setViewerOwnsProfile(Boolean(mentorData.viewerOwnsProfile))
+          setMentor(mentorData.mentor);
+          setViewerOwnsProfile(Boolean(mentorData.viewerOwnsProfile));
           if (Array.isArray(mentorData.bookedSlots)) {
-            setBookedOccupancy(mentorData.bookedSlots)
+            setBookedOccupancy(mentorData.bookedSlots);
           }
         }
       } catch {
         /* network / parse — leave mentor null */
       } finally {
-        if (mounted) setProfileLoading(false)
+        if (mounted) setProfileLoading(false);
       }
     }
-    void loadProfile()
+    void loadProfile();
     return () => {
-      mounted = false
-    }
-  }, [id])
+      mounted = false;
+    };
+  }, [id]);
 
   /** Similar mentors: load in the background so the main profile request is not blocked. */
   useEffect(() => {
-    let cancelled = false
+    let cancelled = false;
     async function loadSimilar() {
       try {
-        const res = await fetch("/api/mentors?limit=48")
-        if (!res.ok || cancelled) return
-        const data = (await res.json()) as { mentors?: Mentor[] }
-        if (cancelled || !Array.isArray(data.mentors) || data.mentors.length === 0) return
-        setAllMentors(data.mentors)
+        const res = await fetch('/api/mentors?limit=48');
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { mentors?: Mentor[] };
+        if (
+          cancelled ||
+          !Array.isArray(data.mentors) ||
+          data.mentors.length === 0
+        )
+          return;
+        setAllMentors(data.mentors);
       } catch {
         /* sidebar stays empty */
       }
     }
-    void loadSimilar()
+    void loadSimilar();
     return () => {
-      cancelled = true
-    }
-  }, [id])
+      cancelled = true;
+    };
+  }, [id]);
 
   const reloadMentor = useCallback(async () => {
     try {
-      const mentorRes = await fetch(`/api/mentors/${id}`)
-      if (!mentorRes.ok) return
+      const mentorRes = await fetch(`/api/mentors/${id}`);
+      if (!mentorRes.ok) return;
       const mentorData = (await mentorRes.json()) as {
-        mentor?: Mentor
-        viewerOwnsProfile?: boolean
-        bookedSlots?: { date: string; time_slot: string }[]
-      }
+        mentor?: Mentor;
+        viewerOwnsProfile?: boolean;
+        bookedSlots?: { date: string; time_slot: string }[];
+      };
       if (mentorData.mentor) {
-        setMentor(mentorData.mentor)
-        setViewerOwnsProfile(Boolean(mentorData.viewerOwnsProfile))
+        setMentor(mentorData.mentor);
+        setViewerOwnsProfile(Boolean(mentorData.viewerOwnsProfile));
       }
       if (Array.isArray(mentorData.bookedSlots)) {
-        setBookedOccupancy(mentorData.bookedSlots)
+        setBookedOccupancy(mentorData.bookedSlots);
       }
     } catch {
       /* ignore */
     }
-  }, [id])
+  }, [id]);
 
-  const handleToggleAvailabilitySlot = useCallback((calendarDateIso: string, slot: number) => {
-    setAvailabilityEdit((prev) => {
-      const updated = { ...prev }
-      const row = [...(updated[calendarDateIso] ?? Array.from({ length: 8 }, () => false))]
-      row[slot] = !row[slot]
-      updated[calendarDateIso] = row
-      return updated
-    })
-  }, [])
+  const handleToggleAvailabilitySlot = useCallback(
+    (calendarDateIso: string, slot: number) => {
+      setAvailabilityEdit((prev) => {
+        const updated = { ...prev };
+        const row = [
+          ...(updated[calendarDateIso] ??
+            Array.from({ length: 8 }, () => false)),
+        ];
+        row[slot] = !row[slot];
+        updated[calendarDateIso] = row;
+        return updated;
+      });
+      setAvailabilityDirty(true);
+    },
+    [],
+  );
 
   const handleSaveAvailability = useCallback(async () => {
-    setAvailabilitySaving(true)
+    setAvailabilitySaving(true);
     try {
-      const res = await fetch("/api/onboarding/mentor", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+      const res = await fetch('/api/onboarding/mentor', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ availability: availabilityEdit }),
-      })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        throw new Error(data.error || "Save failed.")
+        throw new Error(data.error || 'Save failed.');
       }
-      toast.success(t("Availability saved.", "開放時間已儲存。"))
-      await reloadMentor()
+      setAvailabilityDirty(false);
+      toast.success(t('Availability saved.', '開放時間已儲存。'));
+      await reloadMentor();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("Failed to save.", "儲存失敗。"))
+      toast.error(
+        e instanceof Error ? e.message : t('Failed to save.', '儲存失敗。'),
+      );
     } finally {
-      setAvailabilitySaving(false)
+      setAvailabilitySaving(false);
     }
-  }, [availabilityEdit, reloadMentor, t])
+  }, [availabilityEdit, reloadMentor, t]);
 
-  const pathwayRevisionSeen = useRef<number | null>(null)
+  const pathwayRevisionSeen = useRef<number | null>(null);
   useEffect(() => {
     if (pathwayRevisionSeen.current === null) {
-      pathwayRevisionSeen.current = pathwaySavedRevision
-      return
+      pathwayRevisionSeen.current = pathwaySavedRevision;
+      return;
     }
-    if (pathwaySavedRevision === pathwayRevisionSeen.current) return
-    pathwayRevisionSeen.current = pathwaySavedRevision
-    if (!viewerOwnsProfile) return
-    void reloadMentor()
-  }, [pathwaySavedRevision, viewerOwnsProfile, reloadMentor])
+    if (pathwaySavedRevision === pathwayRevisionSeen.current) return;
+    pathwayRevisionSeen.current = pathwaySavedRevision;
+    if (!viewerOwnsProfile) return;
+    void reloadMentor();
+  }, [pathwaySavedRevision, viewerOwnsProfile, reloadMentor]);
 
-  const canEditAsMentor = viewerOwnsProfile && userMode === "mentor"
+  const canEditAsMentor = viewerOwnsProfile && userMode === 'mentor';
 
   useEffect(() => {
-    if (!canEditAsMentor) setPublicEditOpen(false)
-  }, [canEditAsMentor])
+    if (!canEditAsMentor) setPublicEditOpen(false);
+  }, [canEditAsMentor]);
 
   if (profileLoading) {
     return (
-      <div className="mx-auto flex max-w-5xl flex-col items-center justify-center px-4 py-24 lg:px-8">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden />
-        <p className="mt-4 text-sm text-muted-foreground">{t("Loading profile…", "載入資料中…")}</p>
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-center px-4 py-24 lg:px-8">
+        <Loader2
+          className="h-8 w-8 animate-spin text-muted-foreground"
+          aria-hidden
+        />
+        <p className="mt-4 text-sm text-muted-foreground">
+          {t('Loading profile…', '載入資料中…')}
+        </p>
       </div>
-    )
+    );
   }
 
   if (!mentor) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-12 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 py-12 lg:px-8">
         <Link
           href="/discover"
           className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          {t("Back", "返回")}
+          {t('Back', '返回')}
         </Link>
-        <p className="text-sm text-muted-foreground">{t("Mentor not found.", "未找到导师。")}</p>
+        <p className="text-sm text-muted-foreground">
+          {t('Mentor not found.', '未找到導師。')}
+        </p>
       </div>
-    )
+    );
   }
 
   const initials = mentor.name
-    .split(" ")
+    .split(' ')
     .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
+    .join('')
+    .slice(0, 2);
 
-  const educationMs = mentor.milestones.filter((m) => m.type === "education")
-  const careerMs = mentor.milestones.filter((m) => m.type === "career")
-  const identityLines = multilineToListItems(mentor.identityStatus)
-  const schoolLines = publicProfileSchoolLines(mentor)
-  const companyLines = publicProfileCompanyLines(mentor)
+  const educationMs = mentor.milestones.filter((m) => m.type === 'education');
+  const careerMs = mentor.milestones.filter((m) => m.type === 'career');
+  const identityLines = multilineToListItems(mentor.identityStatus);
+  const schoolLines = publicProfileSchoolLines(mentor);
+  const companyLines = publicProfileCompanyLines(mentor);
   /** URL `id` is one listing row — Discover Study vs Job links use study vs career row ids. */
-  const listingForView: "study" | "career" = mentor.mentorFocus === "career" ? "career" : "study"
-  const showSchoolCreds = listingForView === "study" && schoolLines.length > 0
-  const showCompanyCreds = listingForView === "career" && companyLines.length > 0
-  const showPathwayLists = educationMs.length > 0 || careerMs.length > 0
+  const listingForView: 'study' | 'career' =
+    mentor.mentorFocus === 'career' ? 'career' : 'study';
+  const showSchoolCreds = listingForView === 'study' && schoolLines.length > 0;
+  const showCompanyCreds =
+    listingForView === 'career' && companyLines.length > 0;
+  const showPathwayLists = educationMs.length > 0 || careerMs.length > 0;
   const showMenteeExtras =
-    identityLines.length > 0 || showSchoolCreds || showCompanyCreds
+    identityLines.length > 0 || showSchoolCreds || showCompanyCreds;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 lg:px-8">
+    <div className="mx-auto max-w-6xl px-4 py-10 lg:px-8">
+      {canEditAsMentor && availabilityDirty && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-full border border-border bg-background px-5 py-2.5 shadow-lg">
+          <span className="text-sm text-muted-foreground">
+            {t('Unsaved changes', '有未儲存的變更')}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            disabled={availabilitySaving}
+            onClick={() => void handleSaveAvailability()}
+          >
+            {availabilitySaving ? t('Saving...', '儲存中…') : t('Save', '儲存')}
+          </Button>
+        </div>
+      )}
       {!viewerOwnsProfile && (
         <Link
           href="/discover"
           className="mb-8 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          {t("Back", "返回")}
+          {t('Back', '返回')}
         </Link>
       )}
 
@@ -249,20 +304,26 @@ function MentorProfileContent({ id }: { id: string }) {
                   </h1>
                   {mentor.verified && (
                     <span className="flex h-4 w-4 items-center justify-center rounded-full bg-foreground">
-                      <Check className="h-2.5 w-2.5 text-background" strokeWidth={3} />
+                      <Check
+                        className="h-2.5 w-2.5 text-background"
+                        strokeWidth={3}
+                      />
                     </span>
                   )}
                 </div>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   {displayMentorHeadline(mentor, t) ||
                     (canEditAsMentor
-                      ? t("Add a headline in Edit profile.", "請在「編輯個人資料」補上一句介紹。")
-                      : "")}
+                      ? t(
+                          'Add a headline in Edit profile.',
+                          '請在「編輯個人資料」補上一句介紹。',
+                        )
+                      : '')}
                 </p>
                 <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <MessageSquare className="h-3.5 w-3.5" />
-                    {mentor.sessions} {t("sessions", "次会话")}
+                    {mentor.sessions} {t('sessions', '次會話')}
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock className="h-3.5 w-3.5" />
@@ -279,7 +340,7 @@ function MentorProfileContent({ id }: { id: string }) {
                   onClick={() => setPublicEditOpen(true)}
                 >
                   <PenLine className="h-3.5 w-3.5" />
-                  {t("Edit profile", "編輯個人資料")}
+                  {t('Edit profile', '編輯個人資料')}
                 </Button>
               )}
             </div>
@@ -288,44 +349,65 @@ function MentorProfileContent({ id }: { id: string }) {
           {/* Pathway -- horizontal with flags */}
           <div>
             <h2 className="mb-5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {t("Pathway", "路径")}
+              {t('Pathway', '路徑')}
             </h2>
-            <PathwayTimeline milestones={mentor.milestones} variant="horizontal" />
+            <PathwayTimeline
+              milestones={mentor.milestones}
+              variant="horizontal"
+            />
           </div>
 
           {showPathwayLists && (
             <div className="space-y-5">
               <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {t("Education & experience", "學歷與經歷")}
+                {t('Education & experience', '學歷與經歷')}
               </h2>
               {educationMs.length > 0 && (
                 <div>
-                  <p className="mb-2 text-xs font-medium text-foreground">{t("Education", "學歷")}</p>
+                  <p className="mb-2 text-xs font-medium text-foreground">
+                    {t('Education', '學歷')}
+                  </p>
                   <ul className="ml-4 list-disc space-y-2 pl-1 text-sm leading-relaxed text-foreground marker:text-muted-foreground">
                     {educationMs.map((m, i) => {
-                      const meta = milestoneListMeta(m)
+                      const meta = milestoneListMeta(m);
                       return (
                         <li key={`edu-${i}-${m.label}`}>
-                          <span className="font-medium text-foreground">{m.label}</span>
-                          {meta ? <span className="text-muted-foreground"> — {meta}</span> : null}
+                          <span className="font-medium text-foreground">
+                            {m.label}
+                          </span>
+                          {meta ? (
+                            <span className="text-muted-foreground">
+                              {' '}
+                              — {meta}
+                            </span>
+                          ) : null}
                         </li>
-                      )
+                      );
                     })}
                   </ul>
                 </div>
               )}
               {careerMs.length > 0 && (
                 <div>
-                  <p className="mb-2 text-xs font-medium text-foreground">{t("Experience", "工作與經歷")}</p>
+                  <p className="mb-2 text-xs font-medium text-foreground">
+                    {t('Experience', '工作與經歷')}
+                  </p>
                   <ul className="ml-4 list-disc space-y-2 pl-1 text-sm leading-relaxed text-foreground marker:text-muted-foreground">
                     {careerMs.map((m, i) => {
-                      const meta = milestoneListMeta(m)
+                      const meta = milestoneListMeta(m);
                       return (
                         <li key={`car-${i}-${m.label}`}>
-                          <span className="font-medium text-foreground">{m.label}</span>
-                          {meta ? <span className="text-muted-foreground"> — {meta}</span> : null}
+                          <span className="font-medium text-foreground">
+                            {m.label}
+                          </span>
+                          {meta ? (
+                            <span className="text-muted-foreground">
+                              {' '}
+                              — {meta}
+                            </span>
+                          ) : null}
                         </li>
-                      )
+                      );
                     })}
                   </ul>
                 </div>
@@ -338,24 +420,25 @@ function MentorProfileContent({ id }: { id: string }) {
           {/* About */}
           <div>
             <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {t("About", "关于")}
+              {t('About', '關於')}
             </h2>
             <p
-              className={`text-sm leading-relaxed whitespace-pre-wrap ${!t(mentor.bio, mentor.bioZh).trim() && canEditAsMentor
-                  ? "text-muted-foreground"
-                  : "text-foreground"
-                }`}
+              className={`text-sm leading-relaxed whitespace-pre-wrap ${
+                !t(mentor.bio, mentor.bioZh).trim() && canEditAsMentor
+                  ? 'text-muted-foreground'
+                  : 'text-foreground'
+              }`}
             >
               {(() => {
-                const body = t(mentor.bio, mentor.bioZh).trim()
-                if (body) return body
+                const body = t(mentor.bio, mentor.bioZh).trim();
+                if (body) return body;
                 if (canEditAsMentor) {
                   return t(
-                    "No bio yet. Use Edit profile to add one.",
-                    "尚未填寫介紹，請用「編輯個人資料」新增。"
-                  )
+                    'No bio yet. Use Edit profile to add one.',
+                    '尚未填寫介紹，請用「編輯個人資料」新增。',
+                  );
                 }
-                return ""
+                return '';
               })()}
             </p>
           </div>
@@ -365,72 +448,73 @@ function MentorProfileContent({ id }: { id: string }) {
               <Separator />
               <div>
                 <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  {t("Background mentees often ask about", "學員常問的背景")}
+                  {t('Background mentees often ask about', '學員常問的背景')}
                 </h2>
-                <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
-                  {listingForView === "study"
-                    ? t(
-                        "This URL is the study listing (e.g. from Explore → Study). Only admissions supplements are shown here; open the mentor’s career listing for job-oriented notes.",
-                        "此連結為升學公開檔（例如從 Explore「升學」進入），僅顯示升學補充；求職補充請從該導師的求職公開檔／Job 分頁進入。"
-                      )
-                    : t(
-                        "This URL is the career listing (e.g. from Explore → Job). Only career supplements are shown here; open the mentor’s study listing for admissions notes.",
-                        "此連結為求職公開檔（例如從 Explore「Job」進入），僅顯示求職補充；升學補充請從該導師的升學公開檔／Study 分頁進入。"
-                      )}
-                </p>
                 <div className="space-y-5 text-sm leading-relaxed">
                   {identityLines.length > 0 && (
                     <div>
                       <p className="mb-2 text-xs font-medium text-foreground">
-                        {t("Citizenship & visa context", "身分／公民與簽證")}
+                        {t('Citizenship & visa context', '身分／公民與簽證')}
                       </p>
                       <ul className="ml-4 list-disc space-y-1.5 pl-1 text-foreground marker:text-muted-foreground">
                         {identityLines.map((line, i) => (
                           <li key={`id-${i}`}>{line}</li>
                         ))}
                       </ul>
-                      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                        {t(
-                          "Included on the booking form for this listing (study or career).",
-                          "預約本公開檔時，學員在預約視窗會一併看到此區（升學或求職皆同）。"
-                        )}
-                      </p>
+                      {canEditAsMentor && (
+                        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                          {t(
+                            'Included on the booking form for this listing (study or career).',
+                            '預約本公開檔時，學員在預約視窗會一併看到此區（升學或求職皆同）。',
+                          )}
+                        </p>
+                      )}
                     </div>
                   )}
                   {showSchoolCreds && (
                     <div>
                       <p className="mb-2 text-xs font-medium text-foreground">
-                        {t("School admits & programs (study)", "學校錄取與選項（升學）")}
+                        {t(
+                          'School admits & programs (study)',
+                          '學校錄取與選項（升學）',
+                        )}
                       </p>
                       <ul className="ml-4 list-disc space-y-1.5 pl-1 text-foreground marker:text-muted-foreground">
                         {schoolLines.map((line, i) => (
                           <li key={`sch-${i}`}>{line}</li>
                         ))}
                       </ul>
-                      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                        {t(
-                          "Discover → Study: mentees see this with your study listing; booking uses the same context.",
-                          "Explore／Discover「升學」分頁：學員由此連結看到你的升學補充；預約時亦沿用此脈絡。"
-                        )}
-                      </p>
+                      {canEditAsMentor && (
+                        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                          {t(
+                            'Discover → Study: mentees see this with your study listing; booking uses the same context.',
+                            'Explore／Discover「升學」分頁：學員由此連結看到你的升學補充；預約時亦沿用此脈絡。',
+                          )}
+                        </p>
+                      )}
                     </div>
                   )}
                   {showCompanyCreds && (
                     <div>
                       <p className="mb-2 text-xs font-medium text-foreground">
-                        {t("Company offers & roles (career)", "公司錄取與職缺（求職）")}
+                        {t(
+                          'Company offers & roles (career)',
+                          '公司錄取與職缺（求職）',
+                        )}
                       </p>
                       <ul className="ml-4 list-disc space-y-1.5 pl-1 text-foreground marker:text-muted-foreground">
                         {companyLines.map((line, i) => (
                           <li key={`co-${i}`}>{line}</li>
                         ))}
                       </ul>
-                      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                        {t(
-                          "Discover → Job: mentees see this with your career listing; booking uses the same context.",
-                          "Explore／Discover「求職／Job」分頁：學員由此連結看到你的求職補充；預約時亦沿用此脈絡。"
-                        )}
-                      </p>
+                      {canEditAsMentor && (
+                        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                          {t(
+                            'Discover → Job: mentees see this with your career listing; booking uses the same context.',
+                            'Explore／Discover「求職／Job」分頁：學員由此連結看到你的求職補充；預約時亦沿用此脈絡。',
+                          )}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -443,11 +527,15 @@ function MentorProfileContent({ id }: { id: string }) {
           {/* Tags */}
           <div>
             <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {t("Expertise", "专长")}
+              {t('Expertise', '專長')}
             </h2>
             <div className="flex flex-wrap gap-2">
-              {Array.from(new Set([...mentor.tags, ...mentor.tagsZh].filter(Boolean))).length > 0 ? (
-                Array.from(new Set([...mentor.tags, ...mentor.tagsZh].filter(Boolean))).map((tag) => (
+              {Array.from(
+                new Set([...mentor.tags, ...mentor.tagsZh].filter(Boolean)),
+              ).length > 0 ? (
+                Array.from(
+                  new Set([...mentor.tags, ...mentor.tagsZh].filter(Boolean)),
+                ).map((tag) => (
                   <span
                     key={tag}
                     className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground"
@@ -458,8 +546,8 @@ function MentorProfileContent({ id }: { id: string }) {
               ) : canEditAsMentor ? (
                 <p className="text-sm text-muted-foreground">
                   {t(
-                    "No expertise tags yet. Use Edit profile to add.",
-                    "尚未設定專長標籤，請用「編輯個人資料」新增。"
+                    'No expertise tags yet. Use Edit profile to add.',
+                    '尚未設定專長標籤，請用「編輯個人資料」新增。',
                   )}
                 </p>
               ) : null}
@@ -471,14 +559,14 @@ function MentorProfileContent({ id }: { id: string }) {
           {/* Availability */}
           <div>
             <h2 className="mb-5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {t("Schedule a Session", "预约会话")}
+              {t('Schedule a Session', '預約會話')}
             </h2>
             {canEditAsMentor ? (
               <div className="space-y-4">
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {t(
-                    "Booked slots stay locked. Toggle other slots when you’re open, then save.",
-                    "已被預約的時段會鎖定顯示。調整其餘可預約時段後按儲存。",
+                    'Booked slots stay locked. Toggle other slots when you’re open, then save.',
+                    '已被預約的時段會鎖定顯示。調整其餘可預約時段後按儲存。',
                   )}
                 </p>
                 <AvailabilityGrid
@@ -494,18 +582,6 @@ function MentorProfileContent({ id }: { id: string }) {
                   mode="edit"
                   onToggle={handleToggleAvailabilitySlot}
                 />
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={availabilitySaving}
-                    onClick={() => void handleSaveAvailability()}
-                  >
-                    {availabilitySaving
-                      ? t("Saving...", "儲存中…")
-                      : t("Save availability", "儲存開放時間")}
-                  </Button>
-                </div>
               </div>
             ) : (
               <AvailabilityGrid
@@ -532,27 +608,43 @@ function MentorProfileContent({ id }: { id: string }) {
           {/* Quick Info */}
           <div>
             <h3 className="mb-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {t("Details", "详情")}
+              {t('Details', '詳情')}
             </h3>
             <div className="space-y-3 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("Origin", "来源")}</span>
-                <span className="font-medium text-foreground">{mentor.originFlag} {mentor.origin}</span>
+                <span className="text-muted-foreground">
+                  {t('Origin', '來源')}
+                </span>
+                <span className="font-medium text-foreground">
+                  {mentor.originFlag} {mentor.origin}
+                </span>
               </div>
               <Separator />
               <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("Destination", "目的地")}</span>
-                <span className="font-medium text-foreground">{mentor.destinationFlag} {mentor.destination}</span>
+                <span className="text-muted-foreground">
+                  {t('Destination', '目的地')}
+                </span>
+                <span className="font-medium text-foreground">
+                  {mentor.destinationFlag} {mentor.destination}
+                </span>
               </div>
               <Separator />
               <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("Industry", "行业")}</span>
-                <span className="font-medium text-foreground">{mentor.industry}</span>
+                <span className="text-muted-foreground">
+                  {t('Industry', '行業')}
+                </span>
+                <span className="font-medium text-foreground">
+                  {mentor.industry}
+                </span>
               </div>
               <Separator />
               <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("Timezone", "时区")}</span>
-                <span className="font-medium text-foreground">{mentor.timezone.split("/").pop()}</span>
+                <span className="text-muted-foreground">
+                  {t('Timezone', '時區')}
+                </span>
+                <span className="font-medium text-foreground">
+                  {mentor.timezone.split('/').pop()}
+                </span>
               </div>
             </div>
           </div>
@@ -562,7 +654,7 @@ function MentorProfileContent({ id }: { id: string }) {
             <h3 className="mb-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <Globe className="h-3.5 w-3.5" />
-                {t("Languages", "语言")}
+                {t('Languages', '語言')}
               </span>
             </h3>
             <div className="flex flex-wrap gap-2">
@@ -580,18 +672,23 @@ function MentorProfileContent({ id }: { id: string }) {
           {/* Similar Mentors */}
           <div>
             <h3 className="mb-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {t("Similar Mentors", "相似导师")}
+              {t('Similar Mentors', '相似導師')}
             </h3>
             <div className="space-y-3">
               {allMentors
                 .filter(
                   (m) =>
                     m.id !== mentor.id &&
-                    (m.industry === mentor.industry || m.destination === mentor.destination)
+                    (m.industry === mentor.industry ||
+                      m.destination === mentor.destination),
                 )
                 .slice(0, 3)
                 .map((m) => {
-                  const mInitials = m.name.split(" ").map((n) => n[0]).join("").slice(0, 2)
+                  const mInitials = m.name
+                    .split(' ')
+                    .map((n) => n[0])
+                    .join('')
+                    .slice(0, 2);
                   return (
                     <Link
                       key={m.id}
@@ -612,7 +709,7 @@ function MentorProfileContent({ id }: { id: string }) {
                         </p>
                       </div>
                     </Link>
-                  )
+                  );
                 })}
             </div>
           </div>
@@ -630,10 +727,14 @@ function MentorProfileContent({ id }: { id: string }) {
         />
       ) : null}
     </div>
-  )
+  );
 }
 
-export default function MentorProfilePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params)
-  return <MentorProfileContent id={id} />
+export default function MentorProfilePage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
+  return <MentorProfileContent id={id} />;
 }

@@ -37,7 +37,7 @@ export function FilterSidebar({ filters, onFiltersChange }: FilterSidebarProps) 
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {t("Filters", "筛选条件")}
+          {t("Filters", "篩選條件")}
         </span>
         {activeCount > 0 && (
           <button
@@ -54,7 +54,7 @@ export function FilterSidebar({ filters, onFiltersChange }: FilterSidebarProps) 
       {/* Origin Region */}
       <div>
         <p className="mb-3 text-xs font-medium text-muted-foreground">
-          {t("Origin Region", "来源地区")}
+          {t("Origin Region", "來源地區")}
         </p>
         <div className="space-y-1">
           {ORIGINS.map((origin) => (
@@ -77,7 +77,7 @@ export function FilterSidebar({ filters, onFiltersChange }: FilterSidebarProps) 
       {/* Destination */}
       <div>
         <p className="mb-3 text-xs font-medium text-muted-foreground">
-          {t("Destination Country", "目的地国家")}
+          {t("Destination Country", "目的地國家")}
         </p>
         <div className="space-y-1">
           {DESTINATIONS.map((dest) => (
@@ -100,7 +100,7 @@ export function FilterSidebar({ filters, onFiltersChange }: FilterSidebarProps) 
       {/* Industry */}
       <div>
         <p className="mb-3 text-xs font-medium text-muted-foreground">
-          {t("Industry", "行业")}
+          {t("Industry", "行業")}
         </p>
         <div className="space-y-1">
           {INDUSTRIES.map((industry, idx) => (
@@ -123,7 +123,7 @@ export function FilterSidebar({ filters, onFiltersChange }: FilterSidebarProps) 
       {/* Language */}
       <div>
         <p className="mb-3 text-xs font-medium text-muted-foreground">
-          {t("Language", "语言")}
+          {t("Language", "語言")}
         </p>
         <div className="flex flex-wrap gap-2">
           {LANGUAGES.map((lang, idx) => (

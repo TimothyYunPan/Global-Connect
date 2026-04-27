@@ -2,12 +2,20 @@ import { addDays, isAfter } from "date-fns"
 import { enUS } from "date-fns/locale"
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
 
-/** Aligns with `AvailabilityGrid` columns and 8 slot labels. */
+/** Aligns with `AvailabilityGrid` columns and 24 slot labels. */
 export const GRID_DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
-export const GRID_TIME_SLOTS = ["9AM", "10AM", "11AM", "12PM", "1PM", "2PM", "3PM", "4PM"] as const
+export const GRID_TIME_SLOTS = [
+  "00:00", "01:00", "02:00", "03:00", "04:00", "05:00",
+  "06:00", "07:00", "08:00", "09:00", "10:00", "11:00",
+  "12:00", "13:00", "14:00", "15:00", "16:00", "17:00",
+  "18:00", "19:00", "20:00", "21:00", "22:00", "23:00",
+] as const
 
 /** Hour (24h) start for each slot index — must match GRID_TIME_SLOTS labels. */
-export const SLOT_START_HOURS_24 = [9, 10, 11, 12, 13, 14, 15, 16] as const
+export const SLOT_START_HOURS_24 = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+  12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+] as const
 
 export type GridDayName = (typeof GRID_DAY_NAMES)[number]
 

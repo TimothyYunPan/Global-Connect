@@ -316,6 +316,8 @@ export interface Appointment {
   status: "pending" | "confirmed" | "completed" | "cancelled"
   type: "sent" | "received"
   message: string
+  /** Mentor's IANA timezone string (e.g. "America/Los_Angeles"). */
+  mentorTimezone: string
   /** Mentee-selected intent for this request (`lib/booking-stage`). */
   bookingStage?: string | null
   /** Which public listing was booked (`mentor_profiles.mentor_focus`). */
@@ -327,10 +329,16 @@ export interface Appointment {
   cancellationReason?: string | null
   /** Who cancelled (`appointments.cancelled_by`). */
   cancelledBy?: "mentor" | "mentee" | null
+  /** Who confirmed session completion (`appointments.completed_by`). */
+  completedBy?: "mentee" | "mentor" | "both" | "no_show" | null
+  /** Thank-you note left by mentee after session (`appointments.thank_you_note`). */
+  thankYouNote?: string | null
   /** ISO timestamp for sorting (from `appointments.created_at`). */
   createdAt?: string | null
-  /** Synthetic mentee inbox row for mentor cancellations (`lib/mentor-cancel-inbox`). */
-  inboxKind?: "mentor_cancelled"
+  /** DEV-only: ISO string overriding the appointment expiry time. */
+  devExpiresAt?: string | null
+  /** Inbox kind: synthetic row type for notification display. */
+  inboxKind?: "mentor_cancelled" | "mentee_cancelled" | "thank_you_received" | "pending_completion"
 }
 
 export const appointments: Appointment[] = [
@@ -341,6 +349,7 @@ export const appointments: Appointment[] = [
     mentorNameZh: "陈伟林",
     date: "2026-03-10",
     timeSlot: "10:00 AM",
+    mentorTimezone: "America/Los_Angeles",
     status: "confirmed",
     type: "sent",
     message: "I'd love to discuss H-1B visa preparation strategies.",
@@ -352,6 +361,7 @@ export const appointments: Appointment[] = [
     mentorNameZh: "张美玲",
     date: "2026-03-12",
     timeSlot: "2:00 PM",
+    mentorTimezone: "Europe/London",
     status: "pending",
     type: "sent",
     message: "Can you review my UX portfolio before my interview?",
@@ -363,6 +373,7 @@ export const appointments: Appointment[] = [
     mentorNameZh: "田中王优纪",
     date: "2026-03-08",
     timeSlot: "11:00 AM",
+    mentorTimezone: "Asia/Tokyo",
     status: "completed",
     type: "sent",
     message: "Thank you for the insightful session!",
@@ -374,6 +385,7 @@ export const appointments: Appointment[] = [
     mentorNameZh: "李俊凯",
     date: "2026-03-15",
     timeSlot: "3:00 PM",
+    mentorTimezone: "America/New_York",
     status: "pending",
     type: "received",
     message: "I want to learn about breaking into investment banking.",

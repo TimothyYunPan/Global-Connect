@@ -18,19 +18,19 @@ function HeroSection() {
         <h1 className="text-balance text-4xl font-semibold tracking-tight text-foreground md:text-5xl lg:text-6xl">
           {t(
             "Find a mentor who has walked your path.",
-            "找到一位走过你路的导师。"
+            "找到一位走過你路的導師。"
           )}
         </h1>
         <p className="mx-auto mt-6 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground">
           {t(
             "Global Bridge connects you with mentors from the Chinese-speaking diaspora who have navigated visas, education, and careers abroad.",
-            "Global Bridge 连接来自华语圈的导师，他们已成功完成签证、教育和海外职业发展的全程旅途。"
+            "Global Bridge 連接來自華語圈的導師，他們已成功完成簽證、教育和海外職業發展的全程旅途。"
           )}
         </p>
         <div className="mt-10 flex items-center justify-center gap-4">
           <Button asChild className="gap-2 px-6">
             <Link href="/discover">
-              {t("Browse Mentors", "浏览导师")}
+              {t("Browse Mentors", "瀏覽導師")}
               <ArrowRight className="h-4 w-4" />
             </Link>
           </Button>
@@ -44,9 +44,9 @@ function StatsSection() {
   const { t } = useI18n()
 
   const stats = [
-    { value: "500+", label: t("Active Mentors", "活跃导师") },
-    { value: "25+", label: t("Countries", "个国家") },
-    { value: "2,000+", label: t("Sessions Completed", "已完成会话") },
+    { value: "500+", label: t("Active Mentors", "活躍導師") },
+    { value: "25+", label: t("Countries", "個國家") },
+    { value: "2,000+", label: t("Sessions Completed", "已完成會話") },
   ]
 
   return (
@@ -69,26 +69,26 @@ function HowItWorksSection() {
   const steps = [
     {
       step: "01",
-      title: t("Search by Pathway", "按路径搜索"),
+      title: t("Search by Pathway", "按路徑搜尋"),
       description: t(
         "Filter mentors by origin, destination, industry, and language to find someone whose journey mirrors yours.",
-        "按来源地、目的地、行业和语言筛选导师，找到与你旅程相似的人。"
+        "按來源地、目的地、行業和語言篩選導師，找到與你旅程相似的人。"
       ),
     },
     {
       step: "02",
-      title: t("Explore Timelines", "探索时间线"),
+      title: t("Explore Timelines", "探索時間線"),
       description: t(
         "Every mentor features a visual Pathway Timeline showing their journey from origin to current career.",
-        "每位导师都有一个视觉化的路径时间线，展示从起点到当前职业的旅程。"
+        "每位導師都有一個視覺化的路徑時間線，展示從起點到當前職業的旅程。"
       ),
     },
     {
       step: "03",
-      title: t("Book a Session", "预约会话"),
+      title: t("Book a Session", "預約會話"),
       description: t(
         "Pick an available time slot, send a personalized request, and connect with your mentor across timezones.",
-        "选择可用的时间段，发送个性化请求，跨时区与你的导师连接。"
+        "選擇可用的時間段，發送個性化請求，跨時區與你的導師連接。"
       ),
     },
   ]
@@ -122,7 +122,7 @@ function FeaturedMentorsSection({ mentors }: { mentors: Mentor[] }) {
       <div className="mx-auto max-w-5xl">
         <div className="mb-10 flex items-end justify-between">
           <h2 className="text-2xl font-semibold text-foreground">
-            {t("Featured Mentors", "推荐导师")}
+            {t("Featured Mentors", "推薦導師")}
           </h2>
           <Link
             href="/discover"
@@ -149,18 +149,18 @@ function CTASection() {
     <section className="border-t border-border px-4 py-20">
       <div className="mx-auto max-w-2xl text-center">
         <h2 className="text-balance text-2xl font-semibold text-foreground">
-          {t("Ready to start your journey?", "准备开始你的旅程？")}
+          {t("Ready to start your journey?", "準備開始你的旅程？")}
         </h2>
         <p className="mx-auto mt-4 max-w-lg text-pretty text-sm text-muted-foreground leading-relaxed">
           {t(
             "Whether you're planning to study abroad, navigating visa processes, or pivoting your career, a mentor can make all the difference.",
-            "无论你是计划出国留学、处理签证流程还是转行，一位导师可以带来巨大的改变。"
+            "無論你是計劃出國留學、處理簽證流程還是轉行，一位導師可以帶來巨大的改變。"
           )}
         </p>
         <div className="mt-8">
           <Button asChild className="gap-2 px-6">
             <Link href="/discover">
-              {t("Get Started", "立即开始")}
+              {t("Get Started", "立即開始")}
               <ArrowRight className="h-4 w-4" />
             </Link>
           </Button>

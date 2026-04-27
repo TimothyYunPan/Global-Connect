@@ -54,11 +54,15 @@ export default async function DashboardPage() {
     booking_stage: string | null
     cancellation_reason?: string | null
     cancelled_by?: string | null
+    completed_by?: string | null
+    thank_you_note?: string | null
     created_at?: string | null
-    mentor_profiles: { mentor_focus: string | null } | { mentor_focus: string | null }[] | null
+    mentor_profiles: { mentor_focus: string | null; timezone?: string | null } | { mentor_focus: string | null; timezone?: string | null }[] | null
   }>).map((row) => {
     const nested = row.mentor_profiles
     const raw = Array.isArray(nested) ? nested[0]?.mentor_focus : nested?.mentor_focus
+    const tzRaw = Array.isArray(nested) ? nested[0]?.timezone : nested?.timezone
+    const mentorTimezone = typeof tzRaw === "string" && tzRaw.trim() ? tzRaw.trim() : ""
     let mentorFocus: MentorFocus | null =
       raw === "career" || raw === "study" ? raw : null
     if (!mentorFocus && row.booking_stage === "job_search") mentorFocus = "career"
@@ -75,6 +79,7 @@ export default async function DashboardPage() {
       mentorNameZh: row.mentor_display_name_zh ?? row.mentor_display_name,
       date: row.date,
       timeSlot: row.time_slot,
+      mentorTimezone,
       status: row.status,
       /** Same as GET /api/appointments?scope=mentee — journey rows are outbound. */
       type: "sent" as const,
@@ -83,6 +88,8 @@ export default async function DashboardPage() {
       mentorFocus,
       cancellationReason: rowCancellationReason(row),
       cancelledBy,
+      completedBy: (row.completed_by === "mentee" ? "mentee" : row.completed_by === "mentor" ? "mentor" : row.completed_by === "both" ? "both" : row.completed_by === "no_show" ? "no_show" : null) as "mentee" | "mentor" | "both" | "no_show" | null,
+      thankYouNote: row.thank_you_note ?? null,
       createdAt: row.created_at ?? null,
     }
   })

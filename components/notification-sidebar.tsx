@@ -1,0 +1,356 @@
+"use client"
+
+import { useState, useEffect, useCallback, useRef } from "react"
+import Link from "next/link"
+import { ChevronDown, ChevronUp, Bell } from "lucide-react"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetFooter,
+} from "@/components/ui/sheet"
+import { useAppContext } from "@/components/app-providers"
+import { useNotificationRead } from "@/hooks/use-notification-read"
+import { useI18n } from "@/lib/i18n"
+import { formatAppointmentTime, isAppointmentExpired } from "@/lib/appointment-time"
+import { cn } from "@/lib/utils"
+import type { Appointment } from "@/lib/data"
+import { SessionCompletionModal } from "@/components/session-completion-modal"
+
+const PENDING_COMPLETION_SUFFIX = "-pending-completion"
+
+interface NotificationSidebarProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  userName?: string
+}
+
+function NotificationItem({
+  appt,
+  isRead,
+  onRead,
+  onOpenCompletion,
+}: {
+  appt: Appointment
+  isRead: boolean
+  onRead: () => void
+  onOpenCompletion?: (appt: Appointment) => void
+}) {
+  const { t } = useI18n()
+  const [expanded, setExpanded] = useState(false)
+
+  const isMentorCancelled = appt.inboxKind === "mentor_cancelled"
+  const isMenteeCancelled = appt.inboxKind === "mentee_cancelled"
+  const isThankYou = appt.inboxKind === "thank_you_received"
+  const isPendingCompletion = appt.inboxKind === "pending_completion"
+
+  const counterpartyName = isMenteeCancelled || isThankYou
+    ? (appt.menteeName ?? "Mentee")
+    : (appt.mentorName ?? "Mentor")
+  const initials = counterpartyName
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
+
+  const actionLabel = isMenteeCancelled
+    ? t("cancelled their booking with you", "取消了與你的預約")
+    : isThankYou
+      ? t("confirmed your coffee chat happened", "確認了你們的 coffee chat 進行了")
+      : isPendingCompletion
+        ? t("session ended — awaiting confirmation", "場次已結束，等待確認")
+        : t("cancelled your booking", "取消了你的預約")
+
+  const reason = isThankYou
+    ? (appt.thankYouNote?.trim() ?? "")
+    : (!isPendingCompletion ? appt.cancellationReason?.trim() ?? "" : "")
+
+  // pending_completion is always unread; expanding never marks it read
+  const effectiveIsRead = isPendingCompletion ? false : isRead
+
+  const handleToggle = () => {
+    if (!expanded) {
+      setExpanded(true)
+      if (!isPendingCompletion) onRead()
+    } else {
+      setExpanded(false)
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        "px-4 py-3 border-b border-border transition-colors",
+        !effectiveIsRead && "bg-secondary/40"
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <div className="relative shrink-0 mt-0.5">
+          <Avatar className="h-8 w-8">
+            <AvatarFallback className="bg-foreground text-background text-xs font-semibold">
+              {initials}
+            </AvatarFallback>
+          </Avatar>
+          {!effectiveIsRead && (
+            <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-foreground ring-1 ring-background" />
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <p className="text-sm leading-snug">
+            <span className="font-medium text-foreground">{counterpartyName}</span>{" "}
+            <span className="text-muted-foreground">{actionLabel}</span>
+          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {appt.date} · {formatAppointmentTime(appt.date, appt.timeSlot, appt.mentorTimezone)}
+          </p>
+
+          {isPendingCompletion && (
+            <button
+              type="button"
+              onClick={() => onOpenCompletion?.(appt)}
+              className="mt-1.5 text-xs font-medium text-foreground underline underline-offset-4 hover:opacity-70 transition-opacity"
+            >
+              {t("Confirm session →", "確認場次 →")}
+            </button>
+          )}
+
+          {reason && (
+            <button
+              type="button"
+              onClick={handleToggle}
+              className="mt-1.5 flex items-center gap-1 text-xs font-medium text-foreground hover:underline underline-offset-4 transition-colors"
+            >
+              {expanded ? (
+                <>
+                  <ChevronUp className="h-3 w-3" />
+                  {isThankYou ? t("Hide note", "收起感謝信") : t("Hide reason", "收起原因")}
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3 w-3" />
+                  {isThankYou ? t("View thank-you note", "查看感謝信") : t("View reason", "查看原因")}
+                </>
+              )}
+            </button>
+          )}
+
+          {!reason && !isPendingCompletion && !effectiveIsRead && (
+            <button
+              type="button"
+              onClick={() => onRead()}
+              className="mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4"
+            >
+              {t("Mark as read", "標記已讀")}
+            </button>
+          )}
+
+          {expanded && reason && (
+            <div className="mt-2 rounded-md border border-border bg-secondary/50 px-3 py-2">
+              <p className="text-xs text-foreground whitespace-pre-wrap">{reason}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function NotificationSidebar({ open, onOpenChange, userName = "You" }: NotificationSidebarProps) {
+  const { t } = useI18n()
+  const { authUser, userMode, setNotificationCount } = useAppContext()
+  const { isRead, markRead } = useNotificationRead()
+
+  const [notifications, setNotifications] = useState<Appointment[]>([])
+  const [loading, setLoading] = useState(false)
+  const [fetched, setFetched] = useState(false)
+  const [completionTarget, setCompletionTarget] = useState<Appointment | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+
+  const fetchNotifications = useCallback(async (showSpinner = true) => {
+    if (!authUser) return
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    if (showSpinner) setLoading(true)
+    try {
+      const scope = userMode === "mentor" ? "mentor" : "mentee"
+      const res = await fetch(`/api/appointments?scope=${scope}`, { signal: controller.signal })
+      if (!res.ok) return
+      const json = await res.json()
+      const data: Appointment[] = Array.isArray(json) ? json : (json.appointments ?? [])
+      const inbox = data.filter(
+        (a) => a.inboxKind === "mentor_cancelled" || a.inboxKind === "mentee_cancelled" || a.inboxKind === "thank_you_received"
+      )
+      // Synthetic pending-completion rows: show when this user hasn't confirmed yet.
+      // Mentee (type=sent): confirmed+expired, or completed-by-mentor only.
+      // Mentor (type=received): confirmed+expired, or completed-by-mentee only.
+      const pending: Appointment[] = data
+        .filter((a) => {
+          if (a.inboxKind) return false
+          if (!isAppointmentExpired(a.date, a.timeSlot, a.mentorTimezone, a.devExpiresAt)) return false
+          if (a.status === "confirmed") return true
+          if (a.status === "completed") {
+            if (a.type === "sent") return a.completedBy === "mentor"
+            if (a.type === "received") return a.completedBy === "mentee"
+          }
+          return false
+        })
+        .map((a) => ({
+          ...a,
+          id: `${a.id}${PENDING_COMPLETION_SUFFIX}`,
+          inboxKind: "pending_completion" as const,
+        }))
+      setNotifications([...inbox, ...pending])
+      setFetched(true)
+    } catch (e) {
+      if ((e as { name?: string })?.name === "AbortError") return
+    } finally {
+      if (showSpinner && !controller.signal.aborted) setLoading(false)
+    }
+  }, [authUser, userMode])
+
+  // Fetch on mount for badge count (silent — no spinner)
+  useEffect(() => {
+    if (authUser && !fetched) {
+      void fetchNotifications(false)
+    }
+  }, [authUser, fetched, fetchNotifications])
+
+  // When sidebar opens: refetch fresh data and mark all regular notifications as read
+  useEffect(() => {
+    if (!open) return
+    void fetchNotifications(true)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  // Refetch when scope changes
+  useEffect(() => {
+    setFetched(false)
+    setNotifications([])
+  }, [userMode])
+
+  // pending_completion is always unread regardless of localStorage read state
+  const unreadCount = notifications.filter(
+    (a) => a.inboxKind === "pending_completion" || !isRead(a.id)
+  ).length
+
+  // Keep header badge in sync whenever read state or notifications change
+  useEffect(() => {
+    if (fetched) setNotificationCount(unreadCount)
+  }, [unreadCount, fetched, setNotificationCount])
+
+  const role: "mentee" | "mentor" = userMode === "mentor" ? "mentor" : "mentee"
+
+  const handleOpenCompletion = useCallback((appt: Appointment) => {
+    // strip the synthetic suffix to get the real appointment
+    const real: Appointment = {
+      ...appt,
+      id: appt.id.endsWith(PENDING_COMPLETION_SUFFIX)
+        ? appt.id.slice(0, -PENDING_COMPLETION_SUFFIX.length)
+        : appt.id,
+      inboxKind: undefined,
+    }
+    setCompletionTarget(real)
+  }, [])
+
+  const handleCompletionConfirmed = useCallback((apptId: string) => {
+    setNotifications((prev) =>
+      prev.filter(
+        (n) =>
+          n.id !== `${apptId}${PENDING_COMPLETION_SUFFIX}` &&
+          n.id !== apptId
+      )
+    )
+    setCompletionTarget(null)
+    // Notify dashboard (or any listener) that a session was confirmed from the sidebar
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("gc:session-completed", { detail: { apptId } }))
+    }
+  }, [])
+
+  return (
+    <>
+    {completionTarget && (
+      <SessionCompletionModal
+        appointment={completionTarget}
+        role={role}
+        userName={userName}
+        onClose={() => setCompletionTarget(null)}
+        onConfirmed={handleCompletionConfirmed}
+      />
+    )}
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="flex flex-col p-0 w-full sm:max-w-sm">
+        <SheetHeader className="px-4 pt-4 pb-3 border-b border-border">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-foreground" />
+            <SheetTitle className="text-base">
+              {t("Notifications", "通知")}
+            </SheetTitle>
+            {unreadCount > 0 && (
+              <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-semibold text-background tabular-nums">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </div>
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto">
+          {loading && (
+            <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
+              {t("Loading…", "載入中…")}
+            </div>
+          )}
+
+          {!loading && fetched && notifications.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
+              <Bell className="h-8 w-8 opacity-30" />
+              <p className="text-sm">{t("No notifications", "暫無通知")}</p>
+            </div>
+          )}
+
+          {!loading &&
+            [...notifications]
+              .sort((a, b) => {
+                // pending_completion always first
+                const aPending = a.inboxKind === "pending_completion" ? 0 : 1
+                const bPending = b.inboxKind === "pending_completion" ? 0 : 1
+                if (aPending !== bPending) return aPending - bPending
+                // then unread before read
+                const aUnread = (a.inboxKind === "pending_completion" || !isRead(a.id)) ? 0 : 1
+                const bUnread = (b.inboxKind === "pending_completion" || !isRead(b.id)) ? 0 : 1
+                if (aUnread !== bUnread) return aUnread - bUnread
+                // then newest first
+                const ta = a.createdAt ? new Date(a.createdAt).getTime() : new Date(a.date).getTime()
+                const tb = b.createdAt ? new Date(b.createdAt).getTime() : new Date(b.date).getTime()
+                return tb - ta
+              })
+              .map((appt) => (
+              <NotificationItem
+                key={appt.id}
+                appt={appt}
+                isRead={isRead(appt.id)}
+                onRead={() => markRead([appt.id])}
+                onOpenCompletion={appt.inboxKind === "pending_completion" ? handleOpenCompletion : undefined}
+              />
+            ))}
+        </div>
+
+        <SheetFooter className="border-t border-border px-4 py-3">
+          <Link
+            href="/dashboard"
+            onClick={() => onOpenChange(false)}
+            className="w-full text-center text-sm text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4"
+          >
+            {t("View all in Dashboard", "在控制台查看全部")}
+          </Link>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+    </>
+  )
+}
