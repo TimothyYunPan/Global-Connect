@@ -150,7 +150,7 @@ export async function PATCH(
       }
     }
 
-    const mentor = await fetchMentorByIdFromDatabase(id)
+    const mentor = await fetchMentorByIdFromDatabase(id, { includeInactive: true })
     if (!mentor) {
       return NextResponse.json({ error: "Mentor not found" }, { status: 404 })
     }
@@ -201,16 +201,17 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const mentor = await fetchMentorByIdFromDatabase(id)
+  let mentor = await fetchMentorByIdFromDatabase(id)
+  const viewerOwnsProfile = await resolveViewerOwnsProfile(id)
+  if (!mentor && viewerOwnsProfile) {
+    mentor = await fetchMentorByIdFromDatabase(id, { includeInactive: true })
+  }
 
   if (!mentor) {
     return NextResponse.json({ error: "Mentor not found" }, { status: 404 })
   }
 
-  const [viewerOwnsProfile, bookedSlots] = await Promise.all([
-    resolveViewerOwnsProfile(id),
-    fetchConfirmedBookedSlotsForMentor(id),
-  ])
+  const bookedSlots = await fetchConfirmedBookedSlotsForMentor(id)
 
   return NextResponse.json({ mentor, viewerOwnsProfile, bookedSlots })
 }

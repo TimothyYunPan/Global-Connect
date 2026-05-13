@@ -1,4 +1,4 @@
-import { fromZonedTime } from "date-fns-tz"
+import { mentorWallClockToUtc } from "@/lib/mentor-availability-slot"
 
 /** Maps stored slot labels to their 24-hour start hour in the mentor's timezone. */
 const SLOT_START_HOUR: Record<string, number> = {
@@ -44,9 +44,9 @@ export function formatAppointmentTime(
   const [y, m, d] = date.split("-").map(Number)
 
   try {
-    // Build absolute UTC instants from the mentor-timezone wall-clock times
-    const startUtc = fromZonedTime(new Date(y, m - 1, d, startHour, 0, 0), mentorTz)
-    const endUtc   = fromZonedTime(new Date(y, m - 1, d, startHour + 1, 0, 0), mentorTz)
+    const dateIso = `${y}-${pad(m)}-${pad(d)}`
+    const startUtc = mentorWallClockToUtc(dateIso, startHour, 0, mentorTz)
+    const endUtc = mentorWallClockToUtc(dateIso, startHour + 1, 0, mentorTz)
 
     // Format in the viewer's local timezone using the browser/runtime locale
     const viewerTz =
@@ -66,6 +66,51 @@ export function formatAppointmentTime(
   } catch {
     // Invalid timezone string — fall back to simple label conversion
     return `${pad(startHour)}:00 – ${pad(startHour + 1)}:00`
+  }
+}
+
+/**
+ * Converts an appointment slot start to the viewer's local calendar date.
+ * Returns `YYYY-MM-DD` to match existing UI style.
+ */
+export function formatAppointmentLocalDate(
+  date: string,
+  timeSlot: string,
+  mentorTimezone: string | null | undefined,
+): string {
+  const viewerTz =
+    typeof Intl !== "undefined"
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : "UTC"
+
+  if (timeSlot.startsWith("DEV:")) {
+    const startUtc = new Date(timeSlot.slice(4))
+    if (isNaN(startUtc.getTime())) return date
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: viewerTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(startUtc)
+  }
+
+  const startHour = SLOT_START_HOUR[timeSlot]
+  if (startHour === undefined) return date
+
+  const mentorTz = mentorTimezone?.trim() || "UTC"
+  const [y, m, d] = date.split("-").map(Number)
+
+  try {
+    const dateIso = `${y}-${pad(m)}-${pad(d)}`
+    const startUtc = mentorWallClockToUtc(dateIso, startHour, 0, mentorTz)
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: viewerTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(startUtc)
+  } catch {
+    return date
   }
 }
 
@@ -92,7 +137,8 @@ export function isAppointmentExpired(
   const [y, m, d] = date.split("-").map(Number)
 
   try {
-    const endUtc = fromZonedTime(new Date(y, m - 1, d, startHour + 1, 0, 0), mentorTz)
+    const dateIso = `${y}-${pad(m)}-${pad(d)}`
+    const endUtc = mentorWallClockToUtc(dateIso, startHour + 1, 0, mentorTz)
     return endUtc < new Date()
   } catch {
     // Fallback: treat date as local

@@ -2,13 +2,60 @@ import { NextResponse } from "next/server"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { isSupabaseMissingColumn } from "@/lib/supabase-schema-error"
 
-type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancelled"
+type AppointmentStatus = "pending" | "confirmed" | "finished" | "completed" | "cancelled"
 
 function isMissingCancelMetadataColumn(error: { message?: string } | null | undefined): boolean {
   return (
     isSupabaseMissingColumn(error, "cancellation_reason") ||
     isSupabaseMissingColumn(error, "cancelled_by")
   )
+}
+
+/**
+ * Keep `mentor_profiles.sessions_count` consistent across a mentor's study+career listings.
+ * Count only completed sessions (`finished`/`completed`) and exclude no-show closures.
+ */
+async function syncMentorSessionsCountForProfile(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  mentorProfileId: string,
+): Promise<void> {
+  const { data: baseRow, error: baseErr } = await supabase
+    .from("mentor_profiles")
+    .select("id,profile_id")
+    .eq("id", mentorProfileId)
+    .maybeSingle()
+  if (baseErr || !baseRow?.profile_id) return
+
+  const { data: listingRows, error: listingErr } = await supabase
+    .from("mentor_profiles")
+    .select("id")
+    .eq("profile_id", baseRow.profile_id as string)
+  if (listingErr || !listingRows?.length) return
+
+  const allMentorProfileIds = listingRows.map((r) => r.id as string)
+
+  let counter = await supabase
+    .from("appointments")
+    .select("id", { count: "exact", head: true })
+    .in("mentor_profile_id", allMentorProfileIds)
+    .in("status", ["finished", "completed"])
+    .or("completed_by.is.null,completed_by.eq.mentor,completed_by.eq.mentee,completed_by.eq.both")
+
+  if (counter.error && isSupabaseMissingColumn(counter.error, "completed_by")) {
+    counter = await supabase
+      .from("appointments")
+      .select("id", { count: "exact", head: true })
+      .in("mentor_profile_id", allMentorProfileIds)
+      .in("status", ["finished", "completed"])
+  }
+
+  const totalCompleted = counter.count
+  if (counter.error || totalCompleted === null) return
+
+  await supabase
+    .from("mentor_profiles")
+    .update({ sessions_count: totalCompleted })
+    .in("id", allMentorProfileIds)
 }
 
 export async function PATCH(
@@ -52,45 +99,89 @@ export async function PATCH(
     const isMentor = (mentorRows2 ?? []).some((r) => r.id === apt2.mentor_profile_id)
     if (!isMentee && !isMentor) return NextResponse.json({ error: "Forbidden." }, { status: 403 })
 
-    const myRole = isMentee ? "mentee" : "mentor"
-    const otherRole = isMentee ? "mentor" : "mentee"
     const existingConfirmedBy = (apt2 as { completed_by?: string | null }).completed_by ?? null
 
-    // Already confirmed by this party, or session was marked as no-show — idempotent
-    if (existingConfirmedBy === myRole || existingConfirmedBy === "both" || existingConfirmedBy === "no_show") {
+    // Mentee: thank-you note + record acknowledgment so dashboard refresh clears "needs confirm".
+    if (isMentee && menteeP?.id === apt2.mentee_journey_id) {
+      const noteRaw = typeof body.thankYouNote === "string" ? body.thankYouNote.trim() : ""
+      const aptStatus = apt2.status as string
+
+      const patch: Record<string, unknown> = {}
+
+      if (noteRaw) {
+        patch.thank_you_note = noteRaw
+      }
+
+      // Mentor closed first → mentee acknowledgment merges to `both` (even with empty thank-you).
+      if (existingConfirmedBy === "mentor") {
+        patch.completed_by = "both"
+      } else if (
+        aptStatus === "confirmed" &&
+        (existingConfirmedBy === null || existingConfirmedBy === undefined)
+      ) {
+        // Mentee confirms session happened before mentor closes listing outcome.
+        patch.status = "finished"
+        patch.completed_by = "mentee"
+      }
+
+      if (Object.keys(patch).length === 0) {
+        return NextResponse.json({ success: true })
+      }
+
+      let resMentee = await supabase
+        .from("appointments")
+        .update(patch)
+        .eq("id", id)
+        .eq("mentee_journey_id", menteeP.id)
+        .select("id")
+        .maybeSingle()
+
+      if (
+        resMentee.error &&
+        patch.thank_you_note &&
+        isSupabaseMissingColumn(resMentee.error, "thank_you_note")
+      ) {
+        const { thank_you_note: _omit, ...rest } = patch
+        if (Object.keys(rest).length === 0) {
+          return NextResponse.json({ success: true })
+        }
+        resMentee = await supabase
+          .from("appointments")
+          .update(rest)
+          .eq("id", id)
+          .eq("mentee_journey_id", menteeP.id)
+          .select("id")
+          .maybeSingle()
+      }
+
+      if (resMentee.error) return NextResponse.json({ error: resMentee.error.message }, { status: 500 })
       return NextResponse.json({ success: true })
     }
 
-    const noteRaw = typeof body.thankYouNote === "string" ? body.thankYouNote.trim() : null
-    const otherAlreadyConfirmed = existingConfirmedBy === otherRole
-    const newCompletedBy = otherAlreadyConfirmed ? "both" : myRole
+    if (!isMentor) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 })
+    }
+
+    // Mentor-only: affirm session happened
+    if (existingConfirmedBy === "mentor" || existingConfirmedBy === "both") {
+      return NextResponse.json({ success: true })
+    }
+    if (existingConfirmedBy === "no_show") {
+      return NextResponse.json({ success: true })
+    }
 
     const patchFull: Record<string, unknown> = {
-      status: "completed",
-      completed_by: newCompletedBy,
+      status: "finished",
+      completed_by: "mentor",
     }
-    if (noteRaw) patchFull.thank_you_note = noteRaw
 
     let res = await supabase.from("appointments").update(patchFull).eq("id", id).select("id,status").maybeSingle()
-    if (res.error && (isSupabaseMissingColumn(res.error, "completed_by") || isSupabaseMissingColumn(res.error, "thank_you_note"))) {
-      res = await supabase.from("appointments").update({ status: "completed" as const }).eq("id", id).select("id,status").maybeSingle()
+    if (res.error && isSupabaseMissingColumn(res.error, "completed_by")) {
+      res = await supabase.from("appointments").update({ status: "finished" as const }).eq("id", id).select("id,status").maybeSingle()
     }
     if (res.error) return NextResponse.json({ error: res.error.message }, { status: 500 })
 
-    // Sync sessions_count when first confirmation sets status=completed
-    if (!otherAlreadyConfirmed) {
-      const { count: completedCount } = await supabase
-        .from("appointments")
-        .select("id", { count: "exact", head: true })
-        .eq("mentor_profile_id", apt2.mentor_profile_id)
-        .eq("status", "completed")
-      if (completedCount !== null) {
-        await supabase
-          .from("mentor_profiles")
-          .update({ sessions_count: completedCount })
-          .eq("id", apt2.mentor_profile_id)
-      }
-    }
+    await syncMentorSessionsCountForProfile(supabase, apt2.mentor_profile_id as string)
 
     return NextResponse.json({ success: true })
   }
@@ -112,19 +203,51 @@ export async function PATCH(
     if (!isMenteeNS && !isMentorNS) return NextResponse.json({ error: "Forbidden." }, { status: 403 })
 
     const existingCBNS = (apt3 as { completed_by?: string | null }).completed_by ?? null
-    if (existingCBNS === "no_show" || existingCBNS === "both") {
+    if (existingCBNS === "no_show") {
+      return NextResponse.json({ success: true })
+    }
+
+    // Mentee: persist same closure as mentor no-show so dashboard / Finished tab update (badge + CTA).
+    if (isMenteeNS && menteePNS) {
+      const noteNS = typeof body.noShowNote === "string" ? body.noShowNote.trim() : null
+      const patchNS: Record<string, unknown> = { status: "finished", completed_by: "no_show" }
+      if (noteNS) patchNS.cancellation_reason = noteNS
+
+      let resMenteeNs = await supabase
+        .from("appointments")
+        .update(patchNS)
+        .eq("id", id)
+        .eq("mentee_journey_id", menteePNS.id)
+        .select("id,status")
+        .maybeSingle()
+      if (resMenteeNs.error && isSupabaseMissingColumn(resMenteeNs.error, "completed_by")) {
+        resMenteeNs = await supabase
+          .from("appointments")
+          .update({ status: "finished" as const })
+          .eq("id", id)
+          .eq("mentee_journey_id", menteePNS.id)
+          .select("id,status")
+          .maybeSingle()
+      }
+      if (resMenteeNs.error) return NextResponse.json({ error: resMenteeNs.error.message }, { status: 500 })
+      await syncMentorSessionsCountForProfile(supabase, apt3.mentor_profile_id as string)
+      return NextResponse.json({ success: true })
+    }
+
+    if (existingCBNS === "both") {
       return NextResponse.json({ success: true })
     }
 
     const noteNS = typeof body.noShowNote === "string" ? body.noShowNote.trim() : null
-    const patchNS: Record<string, unknown> = { status: "completed", completed_by: "no_show" }
+    const patchNS: Record<string, unknown> = { status: "finished", completed_by: "no_show" }
     if (noteNS) patchNS.cancellation_reason = noteNS
 
     let resNS = await supabase.from("appointments").update(patchNS).eq("id", id).select("id,status").maybeSingle()
     if (resNS.error && isSupabaseMissingColumn(resNS.error, "completed_by")) {
-      resNS = await supabase.from("appointments").update({ status: "completed" as const }).eq("id", id).select("id,status").maybeSingle()
+      resNS = await supabase.from("appointments").update({ status: "finished" as const }).eq("id", id).select("id,status").maybeSingle()
     }
     if (resNS.error) return NextResponse.json({ error: resNS.error.message }, { status: 500 })
+    await syncMentorSessionsCountForProfile(supabase, apt3.mentor_profile_id as string)
 
     return NextResponse.json({ success: true })
   }
@@ -237,7 +360,7 @@ export async function PATCH(
     if (body.status !== "cancelled") {
       return NextResponse.json({ error: "Mentors may only cancel a booking from here." }, { status: 400 })
     }
-    if (apt.status === "cancelled" || apt.status === "completed") {
+    if (apt.status === "cancelled" || apt.status === "finished" || apt.status === "completed") {
       return NextResponse.json({ error: "This session can no longer be cancelled." }, { status: 409 })
     }
     if (!reasonRaw) {

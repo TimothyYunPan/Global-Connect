@@ -14,6 +14,7 @@ import {
   EducationHistoryFields,
   ListingModeCheckboxes,
   OptionalProfileExtras,
+  PreferredMeetingPlatformFields,
   RequiredStar,
   StepIndicator,
   type EducationEntry,
@@ -33,6 +34,8 @@ import {
   isValidMonthField,
 } from "@/lib/milestone-time"
 import { AvailabilityGrid } from "@/components/availability-grid"
+import { MentorTimezoneSetting } from "@/components/mentor-timezone-setting"
+import { getViewerIanaTimezone } from "@/lib/timezone-display"
 
 function joinEducationLines(entries: EducationEntry[]): string {
   return entries.map((e) => e.text.trim()).filter(Boolean).join("\n")
@@ -189,14 +192,6 @@ function composeIdentityStatus(citizen: boolean, details: string): string {
   return segments.join(" · ")
 }
 
-function getBrowserIanaTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-  } catch {
-    return "UTC"
-  }
-}
-
 export type MentorPathwayEditPanelProps = {
   mentorProfileId: string
   /** Standalone modal (header with 2 dots) vs embedded in public-profile wizard (parent shows 3-dot header). */
@@ -219,7 +214,6 @@ export type MentorPathwayEditPanelProps = {
     tags: string[]
     industry: string
     languages: string[]
-    preferredMeetingPlatform: "google_meet" | "zoom"
   }
   /** @deprecated Prefer wizardPublicBundle; kept for callers that still PATCH before POST. */
   preSave?: () => Promise<void>
@@ -258,7 +252,7 @@ export function MentorPathwayEditPanel({
     identityDetails: "",
     credentialSchools: "",
     credentialCompanies: "",
-    preferredMeetingPlatform: "google_meet" as "google_meet" | "zoom",
+    preferredMeetingPlatform: "google_meet" as "google_meet" | "zoom" | "both",
   })
 
   const [milestones, setMilestones] = useState<Milestone[]>([])
@@ -294,6 +288,11 @@ export function MentorPathwayEditPanel({
         }
         const row = payload as Record<string, unknown>
         if (cancelled) return
+
+        const tzAvail =
+          typeof row.timezone === "string" && row.timezone.trim() !== ""
+            ? row.timezone.trim()
+            : getViewerIanaTimezone()
         const loadedFocus = row.mentorFocus === "career" ? "career" : "study"
         setListingFocusForAvailability(loadedFocus)
         const os = row.offersStudy
@@ -317,13 +316,16 @@ export function MentorPathwayEditPanel({
           const fromMs = milestonesToProfileEntries(ms)
           const base = {
             name: typeof row.name === "string" ? row.name : "",
-            timezone: typeof row.timezone === "string" ? row.timezone : "",
+            timezone: tzAvail,
             identityCitizen: parsed.citizen,
             identityDetails: parsed.details,
             credentialSchools: typeof row.credentialSchools === "string" ? row.credentialSchools : "",
             credentialCompanies: typeof row.credentialCompanies === "string" ? row.credentialCompanies : "",
-            preferredMeetingPlatform:
-              (row.preferredMeetingPlatform === "zoom" ? "zoom" : "google_meet") as "google_meet" | "zoom",
+            preferredMeetingPlatform: (row.preferredMeetingPlatform === "zoom"
+              ? "zoom"
+              : row.preferredMeetingPlatform === "both"
+                ? "both"
+                : "google_meet") as "google_meet" | "zoom" | "both",
           }
           if (fromMs) {
             return {
@@ -347,8 +349,6 @@ export function MentorPathwayEditPanel({
           }
         })
         setMilestones(Array.isArray(row.milestones) ? (row.milestones as Milestone[]) : [])
-        const tzAvail =
-          typeof row.timezone === "string" && row.timezone.trim() !== "" ? row.timezone.trim() : "UTC"
         setAvailability(
           row.availability && typeof row.availability === "object"
             ? normalizeAvailabilityFromApi(row.availability as Record<string, boolean[]>, tzAvail)
@@ -367,6 +367,49 @@ export function MentorPathwayEditPanel({
       cancelled = true
     }
   }, [mentorProfileId])
+
+  const handleTimezonePick = useCallback(
+    async (tz: string) => {
+      const trimmed = tz.trim()
+      if (!trimmed) return
+      setProfile((prev) => ({ ...prev, timezone: trimmed }))
+      try {
+        const patchRes = await fetch("/api/onboarding/mentor", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timezone: trimmed }),
+        })
+        const payload = (await patchRes.json().catch(() => ({}))) as {
+          error?: string
+          timezone?: string
+          availability?: Record<string, boolean[]>
+        }
+        if (!patchRes.ok) {
+          toast.error(payload.error || t("Could not update timezone.", "無法更新時區。"))
+          return
+        }
+        const tzMerged =
+          typeof payload.timezone === "string" && payload.timezone.trim() !== ""
+            ? payload.timezone.trim()
+            : trimmed
+        setProfile((prev) => ({ ...prev, timezone: tzMerged }))
+        setAvailability(
+          payload.availability && typeof payload.availability === "object"
+            ? normalizeAvailabilityFromApi(payload.availability, tzMerged)
+            : createEmptyRollingDateAvailability(tzMerged),
+        )
+        toast.success(
+          t(
+            "Timezone updated. Your open slots were refreshed for the new zone.",
+            "時區已更新，開放時段已依新時區重新載入。",
+          ),
+        )
+      } catch {
+        toast.error(t("Could not update timezone.", "無法更新時區。"))
+      }
+    },
+    [t],
+  )
 
   const handleToggleAvailabilitySlot = useCallback((calendarDateIso: string, slot: number) => {
     setAvailability((prev) => {
@@ -407,14 +450,14 @@ export function MentorPathwayEditPanel({
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const timezone = profile.timezone.trim() || getBrowserIanaTimezone()
+      const timezone = profile.timezone.trim() || getViewerIanaTimezone()
 
       if (!wantStudy && !wantCareer) {
         toast.error(
           t(
             "Choose at least one: Study or Career mentoring.",
-            "請至少勾選「升學諮詢」或「求職諮詢」其一。"
-          )
+            "請至少勾選「升學諮詢」或「求職諮詢」其一。",
+          ),
         )
         setSubmitting(false)
         return
@@ -540,7 +583,6 @@ export function MentorPathwayEditPanel({
         body.bioZh = wizardPublicBundle.bio.trim()
         body.industry = wizardPublicBundle.industry.trim() || "Tech"
         body.mentorLanguages = wizardPublicBundle.languages
-        body.preferredMeetingPlatform = wizardPublicBundle.preferredMeetingPlatform
         body.mentorTags = wizardPublicBundle.tags.map((tag) => ({
           tag,
           tagZh: null as string | null,
@@ -639,7 +681,7 @@ export function MentorPathwayEditPanel({
       {!hideChrome && (
         <>
           <DialogTitle className="sr-only">{t("Edit mentor profile", "編輯導師資料")}</DialogTitle>
-          <div className="shrink-0 border-b border-border/60 px-8 pt-6 pb-4">
+          <div className="shrink-0 border-b border-border/60 pl-8 pr-14 pt-6 pb-4">
             <StepIndicator current={Math.max(0, activeStep - 1)} total={3} />
             <p className="mt-4 text-lg font-medium text-foreground">{stepTitle}</p>
             <p className="mt-1 text-sm text-muted-foreground">{stepSubtitle}</p>
@@ -692,23 +734,29 @@ export function MentorPathwayEditPanel({
                 selectionRequired
                 t={t}
               />
-              <div className="mt-3">
-              <OptionalProfileExtras
-                showSchoolOffers={showSchoolOfferFields}
-                showCompanyOffers={showCompanyOfferFields}
-                identityCitizen={profile.identityCitizen}
-                identityDetails={profile.identityDetails}
-                credentialSchools={profile.credentialSchools}
-                credentialCompanies={profile.credentialCompanies}
-                preferredMeetingPlatform={profile.preferredMeetingPlatform}
-                onPatch={(patch) =>
-                  setProfile((prev) => ({
-                    ...prev,
-                    ...patch,
-                  }))
-                }
-                t={t}
-              />
+              <div className="mt-4 space-y-4">
+                <PreferredMeetingPlatformFields
+                  value={profile.preferredMeetingPlatform}
+                  onChange={(preferredMeetingPlatform) =>
+                    setProfile((prev) => ({ ...prev, preferredMeetingPlatform }))
+                  }
+                  t={t}
+                />
+                <OptionalProfileExtras
+                  showSchoolOffers={showSchoolOfferFields}
+                  showCompanyOffers={showCompanyOfferFields}
+                  identityCitizen={profile.identityCitizen}
+                  identityDetails={profile.identityDetails}
+                  credentialSchools={profile.credentialSchools}
+                  credentialCompanies={profile.credentialCompanies}
+                  onPatch={(patch) =>
+                    setProfile((prev) => ({
+                      ...prev,
+                      ...patch,
+                    }))
+                  }
+                  t={t}
+                />
               </div>
             </FormSection>
           </div>
@@ -730,9 +778,16 @@ export function MentorPathwayEditPanel({
                 "切換願意接受預約的時段；與路徑資料在按下「儲存變更」時一併寫入。"
               )}
             </p>
+            <div className="max-w-xl">
+              <MentorTimezoneSetting
+                value={profile.timezone.trim() || getViewerIanaTimezone()}
+                onPick={handleTimezonePick}
+                disabled={submitting}
+              />
+            </div>
             <AvailabilityGrid
               availability={availability}
-              mentorTimezone={profile.timezone.trim() || getBrowserIanaTimezone()}
+              mentorTimezone={profile.timezone.trim() || getViewerIanaTimezone()}
               mentorName={profile.name.trim() || t("You", "您")}
               mentorProfileId={mentorProfileId}
               mentorFocus={listingFocusForAvailability}

@@ -30,6 +30,8 @@ type MentorProfileRow = {
   sessions_count: number
   is_active: boolean
   is_verified: boolean
+  /** When false, listing paused — not deleted (`mentor_profiles.services_offered`). */
+  services_offered?: boolean | null
   mentor_focus?: string | null
   identity_status?: string | null
   credential_schools?: string | null
@@ -72,6 +74,11 @@ type MentorAvailabilityRow = {
   calendar_date?: string | null
   slot_index: number
   is_available: boolean
+}
+
+type CompletedAppointmentCountRow = {
+  mentor_profile_id: string | null
+  completed_by?: string | null
 }
 
 function buildMentorRecords({
@@ -155,8 +162,86 @@ function buildMentorRecords({
       credentialSchools: row.credential_schools ?? null,
       credentialCompanies: row.credential_companies ?? null,
       preferredMeetingPlatform:
-        row.preferred_meeting_platform === "zoom" ? "zoom" : "google_meet",
+        row.preferred_meeting_platform === "zoom"
+          ? "zoom"
+          : row.preferred_meeting_platform === "both"
+            ? "both"
+            : "google_meet",
+      servicesOffered: row.services_offered !== false,
     }
+  })
+}
+
+/**
+ * Public-facing session count is mentor-wide:
+ * - study + career listings combined (same profile_id),
+ * - only completed sessions (`finished`/`completed`),
+ * - `no_show` excluded when `completed_by` exists.
+ */
+async function withCombinedSessionTotals(
+  db: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  mentorProfiles: MentorProfileRow[],
+  mentors: Mentor[],
+): Promise<Mentor[]> {
+  if (!mentorProfiles.length || !mentors.length) return mentors
+
+  const profileIds = Array.from(new Set(mentorProfiles.map((m) => m.profile_id)))
+  const listingLookup = await db
+    .from("mentor_profiles")
+    .select("id,profile_id")
+    .in("profile_id", profileIds)
+
+  if (listingLookup.error || !listingLookup.data?.length) return mentors
+
+  const allListings = listingLookup.data as Array<{ id: string; profile_id: string }>
+  const mentorIds = allListings.map((m) => m.id)
+  if (!mentorIds.length) return mentors
+
+  const countsWithCompletedBy = await db
+    .from("appointments")
+    .select("mentor_profile_id,completed_by")
+    .in("mentor_profile_id", mentorIds)
+    .in("status", ["finished", "completed"])
+
+  let countRows: CompletedAppointmentCountRow[] | null =
+    (countsWithCompletedBy.data ?? null) as CompletedAppointmentCountRow[] | null
+  let countsError = countsWithCompletedBy.error
+
+  if (countsError && isSupabaseMissingColumn(countsError, "completed_by")) {
+    const countsLegacy = await db
+      .from("appointments")
+      .select("mentor_profile_id")
+      .in("mentor_profile_id", mentorIds)
+      .in("status", ["finished", "completed"])
+    countRows = (countsLegacy.data ?? null) as CompletedAppointmentCountRow[] | null
+    countsError = countsLegacy.error
+  }
+
+  if (countsError) return mentors
+
+  const perListing = new Map<string, number>()
+  for (const id of mentorIds) perListing.set(id, 0)
+
+  for (const row of countRows ?? []) {
+    const listingId = row.mentor_profile_id
+    if (!listingId || !perListing.has(listingId)) continue
+    if (row.completed_by === "no_show") continue
+    perListing.set(listingId, (perListing.get(listingId) ?? 0) + 1)
+  }
+
+  const totalByProfileId = new Map<string, number>()
+  for (const listing of allListings) {
+    const next =
+      (totalByProfileId.get(listing.profile_id) ?? 0) +
+      (perListing.get(listing.id) ?? 0)
+    totalByProfileId.set(listing.profile_id, next)
+  }
+
+  const listingById = new Map(mentorProfiles.map((m) => [m.id, m] as const))
+  return mentors.map((m) => {
+    const listing = listingById.get(m.id)
+    if (!listing) return m
+    return { ...m, sessions: totalByProfileId.get(listing.profile_id) ?? 0 }
   })
 }
 
@@ -174,13 +259,20 @@ export async function fetchMentorsFromDatabase(
   }
 
   const selectWithFocus =
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+  const selectWithFocusNoServices =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectLegacy =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
 
-  let mentorsQuery = supabase.from("mentor_profiles").select(selectWithFocus).eq("is_active", true).order("sessions_count", {
-    ascending: false,
-  })
+  let mentorsQuery = supabase
+    .from("mentor_profiles")
+    .select(selectWithFocus)
+    .eq("is_active", true)
+    .eq("services_offered", true)
+    .order("sessions_count", {
+      ascending: false,
+    })
 
   if (lane === "study" || lane === "career") {
     mentorsQuery = mentorsQuery.eq("mentor_focus", lane)
@@ -194,6 +286,21 @@ export async function fetchMentorsFromDatabase(
   let mentorProfilesData: MentorProfileRow[] | null =
     (primary.data as MentorProfileRow[] | null) ?? null
   let mentorsError = primary.error
+
+  if (mentorsError && isSupabaseMissingColumn(mentorsError, "services_offered")) {
+    let legacyActive = supabase.from("mentor_profiles").select(selectWithFocusNoServices).eq("is_active", true).order("sessions_count", {
+      ascending: false,
+    })
+    if (lane === "study" || lane === "career") {
+      legacyActive = legacyActive.eq("mentor_focus", lane)
+    }
+    if (typeof limit === "number") {
+      legacyActive = legacyActive.limit(limit)
+    }
+    const noServicesRes = await legacyActive
+    mentorProfilesData = (noServicesRes.data as MentorProfileRow[] | null) ?? null
+    mentorsError = noServicesRes.error
+  }
 
   if (mentorsError && isSupabaseMissingColumn(mentorsError, "mentor_focus")) {
     let legacyQuery = supabase.from("mentor_profiles").select(selectLegacy).eq("is_active", true).order("sessions_count", {
@@ -257,46 +364,77 @@ export async function fetchMentorsFromDatabase(
 
   const milestones = milestonesData
 
-  return buildMentorRecords({
+  const built = buildMentorRecords({
     mentorProfiles,
     milestones: (milestones ?? []) as unknown as MentorMilestoneRow[],
     languages: (languages ?? []) as MentorLanguageRow[],
     tags: (tags ?? []) as MentorTagRow[],
     availability: (availability ?? []) as MentorAvailabilityRow[],
   })
+  return await withCombinedSessionTotals(supabase, mentorProfiles, built)
 }
 
-/** Load one active mentor by primary key — avoids scanning the full table / relying on fallback demo IDs. */
-export async function fetchMentorByIdFromDatabase(id: string): Promise<Mentor | null> {
+/** Load one mentor by primary key — avoids scanning the full table / relying on fallback demo IDs. */
+export async function fetchMentorByIdFromDatabase(
+  id: string,
+  options?: { includeInactive?: boolean }
+): Promise<Mentor | null> {
   const supabase = getSupabaseAdminClient()
   if (!supabase) {
     return fallbackMentors.find((m) => m.id === id) ?? null
   }
   const db = supabase
 
+  const includeInactive = options?.includeInactive === true
+
   const selectWithFocus =
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+  const selectWithFocusNoServices =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectLegacy =
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+  const selectLegacyNoServices =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectWithFocusNoCred =
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,mentor_focus,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+  const selectWithFocusNoCredNoServices =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectLegacyNoCred =
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+  const selectLegacyNoCredNoServices =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
 
   async function queryRow(sel: string) {
-    return db.from("mentor_profiles").select(sel).eq("id", id).eq("is_active", true).maybeSingle()
+    let q = db.from("mentor_profiles").select(sel).eq("id", id)
+    if (!includeInactive) {
+      q = q.eq("is_active", true)
+    }
+    return q.maybeSingle()
   }
 
   let attempt = await queryRow(selectWithFocus)
 
+  if (attempt.error && isSupabaseMissingColumn(attempt.error, "services_offered")) {
+    attempt = await queryRow(selectWithFocusNoServices)
+  }
+
   if (attempt.error && isSupabaseMissingColumn(attempt.error, "mentor_focus")) {
     attempt = await queryRow(selectLegacy)
+    if (attempt.error && isSupabaseMissingColumn(attempt.error, "services_offered")) {
+      attempt = await queryRow(selectLegacyNoServices)
+    }
   }
 
   if (attempt.error && isSupabaseMissingMentorCredentialColumns(attempt.error)) {
     attempt = await queryRow(selectWithFocusNoCred)
+    if (attempt.error && isSupabaseMissingColumn(attempt.error, "services_offered")) {
+      attempt = await queryRow(selectWithFocusNoCredNoServices)
+    }
     if (attempt.error && isSupabaseMissingColumn(attempt.error, "mentor_focus")) {
       attempt = await queryRow(selectLegacyNoCred)
+      if (attempt.error && isSupabaseMissingColumn(attempt.error, "services_offered")) {
+        attempt = await queryRow(selectLegacyNoCredNoServices)
+      }
     }
   }
 
@@ -353,7 +491,8 @@ export async function fetchMentorByIdFromDatabase(id: string): Promise<Mentor | 
     tags: (tags ?? []) as MentorTagRow[],
     availability: (availability ?? []) as MentorAvailabilityRow[],
   })
-  const primary = built[0] ?? null
+  const withSessions = await withCombinedSessionTotals(db, mentorProfiles, built)
+  const primary = withSessions[0] ?? null
   if (!primary) return null
 
   const merged = await attachPublicListingCredentialsFromProfile(db, mentorProfilesData.profile_id, primary)

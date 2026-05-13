@@ -1,4 +1,5 @@
 import type { Appointment } from "@/lib/data"
+import { isFinishedStatus } from "@/lib/appointment-status"
 
 export const MENTOR_CANCEL_INBOX_ID_SUFFIX = "-mentor-cancel-notice"
 export const MENTEE_CANCEL_INBOX_ID_SUFFIX = "-mentee-cancel-notice"
@@ -54,7 +55,7 @@ export function withThankYouInbox(appointments: Appointment[]): Appointment[] {
   const extras: Appointment[] = []
   for (const a of appointments) {
     if (isThankYouInboxId(a.id)) continue
-    if (a.status !== "completed") continue
+    if (!isFinishedStatus(a.status)) continue
     // Trigger when mentee confirmed (alone) OR both parties confirmed
     if (a.completedBy !== "mentee" && a.completedBy !== "both") continue
     // Only notify when the mentee actually wrote something

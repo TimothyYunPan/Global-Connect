@@ -87,8 +87,8 @@ function HowItWorksSection() {
       step: "03",
       title: t("Book a Session", "預約會話"),
       description: t(
-        "Pick an available time slot, send a personalized request, and connect with your mentor across timezones.",
-        "選擇可用的時間段，發送個性化請求，跨時區與你的導師連接。"
+        "Pick an available time slot, send a personalized request, and connect with your mentor from anywhere.",
+        "選擇可用的時間段，發送個性化請求，隨時隨地與導師連接。",
       ),
     },
   ]

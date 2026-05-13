@@ -1,8 +1,52 @@
-import { dateIsoToGridDayName, nextFourteenDateStringsInTimezone } from "@/lib/mentor-availability-slot"
+import {
+  GRID_TIME_SLOTS,
+  dateIsoToGridDayName,
+  nextFourteenDateStringsInTimezone,
+} from "@/lib/mentor-availability-slot"
 
 /** Legacy: `mentor_availability_slots.day` and 7-column UI. */
 export const AVAILABILITY_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const
+/** Weekly onboarding template: 8 blocks per weekday (legacy; expanded to hourly grid on save). */
 export const AVAILABILITY_SLOT_COUNT = 8
+
+/** Rolling 14-day grid: hourly slots, aligned with `GRID_TIME_SLOTS` / DB `slot_index` 0–23. */
+export const ROLLING_GRID_SLOT_COUNT = GRID_TIME_SLOTS.length
+
+/** Map legacy 8-slot day pattern → 24 hourly booleans (each legacy slot covers 3 consecutive hours). */
+export function expandWeeklyEightSlotsToHourlyGrid(pattern: boolean[]): boolean[] {
+  const out = Array.from({ length: ROLLING_GRID_SLOT_COUNT }, () => false)
+  for (let i = 0; i < AVAILABILITY_SLOT_COUNT; i++) {
+    const v = Boolean(pattern[i])
+    for (let h = 0; h < 3; h++) {
+      const idx = i * 3 + h
+      if (idx < ROLLING_GRID_SLOT_COUNT) out[idx] = v
+    }
+  }
+  return out
+}
+
+/** Normalize a stored day row to exactly `ROLLING_GRID_SLOT_COUNT` entries for the UI / PATCH. */
+export function normalizeRollingDayRow(row: boolean[] | undefined): boolean[] {
+  return Array.from({ length: ROLLING_GRID_SLOT_COUNT }, (_, i) =>
+    typeof row?.[i] === "boolean" ? row[i] : false,
+  )
+}
+
+/** True if every date row matches (union of keys; missing row = all false). */
+export function availabilityGridsEqual(
+  a: Record<string, boolean[]>,
+  b: Record<string, boolean[]>,
+): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+  for (const k of keys) {
+    const ra = normalizeRollingDayRow(a[k])
+    const rb = normalizeRollingDayRow(b[k])
+    for (let i = 0; i < ROLLING_GRID_SLOT_COUNT; i++) {
+      if (ra[i] !== rb[i]) return false
+    }
+  }
+  return true
+}
 
 export function createEmptyAvailability(): Record<string, boolean[]> {
   const a: Record<string, boolean[]> = {}
@@ -19,7 +63,7 @@ export function createEmptyRollingDateAvailability(
 ): Record<string, boolean[]> {
   const out: Record<string, boolean[]> = {}
   for (const d of nextFourteenDateStringsInTimezone(timeZone, now)) {
-    out[d] = Array.from({ length: AVAILABILITY_SLOT_COUNT }, () => false)
+    out[d] = Array.from({ length: ROLLING_GRID_SLOT_COUNT }, () => false)
   }
   return out
 }
@@ -50,7 +94,12 @@ export function isDateKeyedAvailabilityPayload(
   for (const k of keys) {
     if (!ISO_DATE.test(k)) return false
     const row = availability[k]
-    if (!Array.isArray(row) || row.length !== AVAILABILITY_SLOT_COUNT) return false
+    if (
+      !Array.isArray(row) ||
+      (row.length !== ROLLING_GRID_SLOT_COUNT && row.length !== AVAILABILITY_SLOT_COUNT)
+    ) {
+      return false
+    }
     if (!row.every((x) => typeof x === "boolean")) return false
   }
   return true
@@ -75,8 +124,8 @@ export function expandWeeklyAvailabilityToRollingDates(
     const wd = dateIsoToGridDayName(dateIso, timeZone)
     const pattern = weekly[wd]
     out[dateIso] = pattern
-      ? [...pattern]
-      : Array.from({ length: AVAILABILITY_SLOT_COUNT }, () => false)
+      ? expandWeeklyEightSlotsToHourlyGrid(pattern)
+      : Array.from({ length: ROLLING_GRID_SLOT_COUNT }, () => false)
   }
   return out
 }
@@ -101,7 +150,7 @@ export function mergeAvailabilityRowsForRollingWindow(
   const dates = nextFourteenDateStringsInTimezone(tz, now)
   const grid: Record<string, boolean[]> = {}
   for (const d of dates) {
-    grid[d] = Array.from({ length: AVAILABILITY_SLOT_COUNT }, () => false)
+    grid[d] = Array.from({ length: ROLLING_GRID_SLOT_COUNT }, () => false)
   }
 
   const weekly = rows.filter((r) => r.calendar_date == null && r.day)
@@ -110,9 +159,14 @@ export function mergeAvailabilityRowsForRollingWindow(
   for (const r of weekly) {
     const dayKey = r.day as string
     for (const dateIso of dates) {
-      if (dateIsoToGridDayName(dateIso, tz) === dayKey) {
-        if (r.slot_index >= 0 && r.slot_index < AVAILABILITY_SLOT_COUNT) {
-          grid[dateIso][r.slot_index] = Boolean(r.is_available)
+      if (dateIsoToGridDayName(dateIso, tz) !== dayKey) continue
+      if (r.slot_index < 0 || r.slot_index >= AVAILABILITY_SLOT_COUNT) continue
+      const idx = r.slot_index
+      /** Legacy weekly slots are 8 blocks/day; expand each to 3 consecutive hours on the hourly grid. */
+      for (let h = 0; h < 3; h++) {
+        const hourIdx = idx * 3 + h
+        if (hourIdx < ROLLING_GRID_SLOT_COUNT) {
+          grid[dateIso][hourIdx] = Boolean(r.is_available)
         }
       }
     }
@@ -122,7 +176,7 @@ export function mergeAvailabilityRowsForRollingWindow(
     const ds =
       typeof r.calendar_date === "string" ? r.calendar_date.trim().slice(0, 10) : ""
     if (!ISO_DATE.test(ds) || !grid[ds]) continue
-    if (r.slot_index >= 0 && r.slot_index < AVAILABILITY_SLOT_COUNT) {
+    if (r.slot_index >= 0 && r.slot_index < ROLLING_GRID_SLOT_COUNT) {
       grid[ds][r.slot_index] = Boolean(r.is_available)
     }
   }
@@ -145,8 +199,10 @@ export function normalizeAvailabilityFromApi(
   if (allIso) {
     for (const d of Object.keys(empty)) {
       const row = raw[d]
-      if (Array.isArray(row) && row.length === AVAILABILITY_SLOT_COUNT) {
+      if (Array.isArray(row) && row.length === ROLLING_GRID_SLOT_COUNT) {
         empty[d] = [...row]
+      } else if (Array.isArray(row) && row.length === AVAILABILITY_SLOT_COUNT) {
+        empty[d] = expandWeeklyEightSlotsToHourlyGrid(row)
       }
     }
     return empty

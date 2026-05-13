@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter, Noto_Sans_SC } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
+import type { User } from '@supabase/supabase-js'
 import { AppProviders } from '@/components/app-providers'
+import { createServerSupabaseClient } from '@/lib/supabase/server'
 import './globals.css'
 
 const inter = Inter({
@@ -41,15 +43,26 @@ export const viewport: Viewport = {
   themeColor: '#ffffff',
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  let initialAuthUser: User | null | undefined
+  try {
+    const supabase = await createServerSupabaseClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    initialAuthUser = user ?? null
+  } catch {
+    initialAuthUser = undefined
+  }
+
   return (
     <html lang="en">
       <body className={`${inter.variable} ${notoSansSC.variable} font-sans antialiased`}>
-        <AppProviders>
+        <AppProviders initialAuthUser={initialAuthUser}>
           {children}
         </AppProviders>
         <Analytics />

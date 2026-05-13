@@ -4,12 +4,15 @@ import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { pathwayRegionByLabel, type Milestone } from "@/lib/data"
 import { legacyYearToStartMonth } from "@/lib/milestone-time"
 import {
+  AVAILABILITY_SLOT_COUNT,
   createEmptyRollingDateAvailability,
   expandWeeklyAvailabilityToRollingDates,
+  expandWeeklyEightSlotsToHourlyGrid,
   isDateKeyedAvailabilityPayload,
   isValidAvailabilityPayload,
   isWeeklyAvailabilityPayload,
   mergeAvailabilityRowsForRollingWindow,
+  ROLLING_GRID_SLOT_COUNT,
   type MentorAvailabilitySlotRow,
 } from "@/lib/mentor-availability-grid"
 import { nextFourteenDateStringsInTimezone } from "@/lib/mentor-availability-slot"
@@ -18,6 +21,8 @@ import {
   isSupabaseMissingMentorCredentialColumns,
   isSupabaseMissingMilestoneMonthColumns,
 } from "@/lib/supabase-schema-error"
+import { normalizeLinkedInProfileUrl } from "@/lib/linkedin-url"
+import { isValidIanaTimezone } from "@/lib/timezone-display"
 
 interface MentorOnboardingPayload {
   name: string
@@ -35,7 +40,10 @@ interface MentorOnboardingPayload {
   credentialCompanies?: string
   /** Which Discover listing this row is (`study` | `career`). */
   mentorFocus?: "study" | "career"
-  /** Create/update multiple listings in one save (shared form). Ignored when single `mentorFocus` is used alone. */
+  /**
+   * Which services the mentor offers on Discover — at least one of `study` or `career` on save.
+   * Omitted: defaults via `mentorFocus` (legacy single focus).
+   */
   mentorFoci?: ("study" | "career")[]
   /** Dashboard rich editor only: public bio on `profiles`. */
   bio?: string
@@ -49,17 +57,21 @@ interface MentorOnboardingPayload {
   industry?: string
   /** Applied to every mentor_profiles row for this user (Discover languages). */
   mentorLanguages?: string[]
-  preferredMeetingPlatform?: "google_meet" | "zoom"
+  preferredMeetingPlatform?: "google_meet" | "zoom" | "both"
+  /**
+   * Saved to `profiles.linkedin_url`. Required on first mentor application (no `mentor_profiles` yet);
+   * optional when the user already has a mentor listing — server keeps the stored URL if omitted.
+   */
+  linkedinUrl?: string
 }
 
-function normalizeMentorFoci(payload: Partial<MentorOnboardingPayload>): ("study" | "career")[] | null {
-  if (Array.isArray(payload.mentorFoci) && payload.mentorFoci.length > 0) {
+function normalizeMentorFoci(payload: Partial<MentorOnboardingPayload>): ("study" | "career")[] {
+  if (Array.isArray(payload.mentorFoci)) {
     const set = new Set(
       payload.mentorFoci.filter((x): x is "study" | "career" => x === "study" || x === "career")
     )
     const order: ("study" | "career")[] = ["study", "career"]
-    const out = order.filter((x) => set.has(x))
-    return out.length > 0 ? out : null
+    return order.filter((x) => set.has(x))
   }
   const single = payload.mentorFocus === "career" ? "career" : "study"
   return [single]
@@ -80,6 +92,12 @@ function isValidPayload(payload: Partial<MentorOnboardingPayload>): payload is M
     return false
   }
   return true
+}
+
+/** Row shape for `mentor_profiles` focus + optional pause column (GET / POST verify). */
+type MentorProfileFocusListingRow = {
+  mentor_focus?: string | null
+  services_offered?: boolean | null
 }
 
 function logSupabaseError(
@@ -114,7 +132,13 @@ async function replaceMentorAvailability(
     const base = createEmptyRollingDateAvailability(tz)
     for (const k of Object.keys(availability)) {
       const row = availability[k]
-      if (Array.isArray(row)) base[k] = [...row]
+      if (!Array.isArray(row)) continue
+      const n = (row as boolean[]).length
+      if (n === ROLLING_GRID_SLOT_COUNT) {
+        base[k] = [...(row as boolean[])]
+      } else if (n === AVAILABILITY_SLOT_COUNT) {
+        base[k] = expandWeeklyEightSlotsToHourlyGrid(row as boolean[])
+      }
     }
     datedGrid = base
   } else {
@@ -197,6 +221,39 @@ async function replaceMentorTagsForProfile(
     return { error: insertError.message }
   }
   return { error: null }
+}
+
+/** Same merge as GET — used to return `availability` in timezone-only PATCH without a second round trip. */
+async function mergedAvailabilitySnapshotForUser(
+  supabase: SupabaseClient,
+  profileId: string,
+  effectiveTz: string,
+): Promise<{ availability: Record<string, boolean[]> } | { error: string }> {
+  const { data: rows, error } = await supabase.from("mentor_profiles").select("id").eq("profile_id", profileId).limit(1)
+
+  if (error) {
+    return { error: error.message }
+  }
+  const mentorId = rows?.[0]?.id as string | undefined
+  if (!mentorId) {
+    return { availability: createEmptyRollingDateAvailability(effectiveTz) }
+  }
+
+  const { data: slotRows, error: sErr } = await supabase
+    .from("mentor_availability_slots")
+    .select("day,calendar_date,slot_index,is_available")
+    .eq("mentor_profile_id", mentorId)
+
+  if (sErr) {
+    return { error: sErr.message }
+  }
+
+  return {
+    availability: mergeAvailabilityRowsForRollingWindow(
+      (slotRows ?? []) as MentorAvailabilitySlotRow[],
+      effectiveTz,
+    ),
+  }
 }
 
 async function replaceAvailabilityForAllMentorsOfUser(
@@ -599,10 +656,20 @@ export async function GET(request: Request) {
 
     const currentListingFocus = mp.mentor_focus === "career" ? "career" : "study"
 
-    const { data: listingRows, error: listingRowsErr } = await supabase
+    const listingRes = await supabase
       .from("mentor_profiles")
-      .select("mentor_focus")
+      .select("mentor_focus, services_offered")
       .eq("profile_id", user.id)
+
+    let listingRows: MentorProfileFocusListingRow[] | null =
+      (listingRes.data ?? null) as MentorProfileFocusListingRow[] | null
+    let listingRowsErr = listingRes.error
+
+    if (listingRowsErr && isSupabaseMissingColumn(listingRowsErr, "services_offered")) {
+      const retry = await supabase.from("mentor_profiles").select("mentor_focus").eq("profile_id", user.id)
+      listingRows = (retry.data ?? null) as MentorProfileFocusListingRow[] | null
+      listingRowsErr = retry.error
+    }
 
     let offersStudy = false
     let offersCareer = false
@@ -611,6 +678,8 @@ export async function GET(request: Request) {
       offersCareer = currentListingFocus === "career"
     } else if (!listingRowsErr && listingRows?.length) {
       for (const r of listingRows) {
+        const offered = r.services_offered !== false
+        if (!offered) continue
         const mf = r.mentor_focus as string | null | undefined
         if (mf === "career") {
           offersCareer = true
@@ -619,10 +688,6 @@ export async function GET(request: Request) {
           offersStudy = true
         }
       }
-    }
-    if (!offersStudy && !offersCareer) {
-      if (currentListingFocus === "career") offersCareer = true
-      else offersStudy = true
     }
 
     return NextResponse.json({
@@ -650,7 +715,11 @@ export async function GET(request: Request) {
         headlineEn: titleRaw ?? "",
         headlineZh: (typeof titleZhRaw === "string" && titleZhRaw.trim() ? titleZhRaw : titleRaw) ?? "",
         preferredMeetingPlatform:
-          mp.preferred_meeting_platform === "zoom" ? "zoom" : "google_meet",
+          mp.preferred_meeting_platform === "zoom"
+            ? "zoom"
+            : mp.preferred_meeting_platform === "both"
+              ? "both"
+              : "google_meet",
         mentorTags,
       })
   } catch (error) {
@@ -675,29 +744,70 @@ export async function PATCH(request: Request) {
 
     const body = (await request.json().catch(() => ({}))) as {
       availability?: Record<string, boolean[]>
+      timezone?: string
     }
 
-    if (!body.availability || !isDateKeyedAvailabilityPayload(body.availability)) {
-      return NextResponse.json({ error: "Invalid availability payload." }, { status: 400 })
+    const hasAvailability =
+      !!body.availability && isDateKeyedAvailabilityPayload(body.availability)
+    const timezonePayload =
+      typeof body.timezone === "string" && body.timezone.trim() !== "" ? body.timezone.trim() : null
+
+    if (!hasAvailability && !timezonePayload) {
+      return NextResponse.json(
+        { error: "Provide availability and/or timezone." },
+        { status: 400 },
+      )
     }
 
-    const { data: tzRow, error: tzErr } = await supabase
-      .from("mentor_profiles")
-      .select("timezone")
-      .eq("profile_id", user.id)
-      .limit(1)
-      .maybeSingle()
-
-    if (tzErr) {
-      return NextResponse.json({ error: tzErr.message }, { status: 500 })
+    if (timezonePayload) {
+      if (!isValidIanaTimezone(timezonePayload)) {
+        return NextResponse.json({ error: "Invalid timezone." }, { status: 400 })
+      }
+      const { error: tzUpdateErr } = await supabase
+        .from("mentor_profiles")
+        .update({ timezone: timezonePayload })
+        .eq("profile_id", user.id)
+      if (tzUpdateErr) {
+        return NextResponse.json({ error: tzUpdateErr.message }, { status: 500 })
+      }
     }
 
-    const mentorTzRaw = tzRow?.timezone
-    const mentorTz =
-      typeof mentorTzRaw === "string" && mentorTzRaw.trim() !== "" ? mentorTzRaw.trim() : "UTC"
+    if (!hasAvailability) {
+      const snap = await mergedAvailabilitySnapshotForUser(supabase, user.id, timezonePayload!)
+      if ("error" in snap) {
+        return NextResponse.json({ error: snap.error }, { status: 500 })
+      }
+      return NextResponse.json({
+        success: true,
+        timezone: timezonePayload,
+        availability: snap.availability,
+      })
+    }
+
+    const availabilityPayload = body.availability as Record<string, boolean[]>
+
+    let mentorTz: string
+    if (timezonePayload) {
+      mentorTz = timezonePayload
+    } else {
+      const { data: tzRow, error: tzErr } = await supabase
+        .from("mentor_profiles")
+        .select("timezone")
+        .eq("profile_id", user.id)
+        .limit(1)
+        .maybeSingle()
+
+      if (tzErr) {
+        return NextResponse.json({ error: tzErr.message }, { status: 500 })
+      }
+
+      const mentorTzRaw = tzRow?.timezone
+      mentorTz =
+        typeof mentorTzRaw === "string" && mentorTzRaw.trim() !== "" ? mentorTzRaw.trim() : "UTC"
+    }
 
     const allowed = new Set(nextFourteenDateStringsInTimezone(mentorTz))
-    for (const k of Object.keys(body.availability)) {
+    for (const k of Object.keys(availabilityPayload)) {
       if (!allowed.has(k)) {
         return NextResponse.json(
           { error: "Availability dates must fall within the next two weeks." },
@@ -721,7 +831,7 @@ export async function PATCH(request: Request) {
     const result = await replaceAvailabilityForAllMentorsOfUser(
       supabase,
       user.id,
-      body.availability,
+      availabilityPayload,
       {
         userId: user.id,
         requestId,
@@ -770,8 +880,48 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid mentor onboarding payload." }, { status: 400 })
     }
 
+    const linkedinFromPayload = normalizeLinkedInProfileUrl(
+      typeof payload.linkedinUrl === "string" ? payload.linkedinUrl : "",
+    )
+
+    const { data: existingMpRows, error: mpLookupErr } = await supabase
+      .from("mentor_profiles")
+      .select("id")
+      .eq("profile_id", user.id)
+      .limit(1)
+
+    if (mpLookupErr) {
+      logSupabaseError("mentor_profiles.lookup_for_linkedin", mpLookupErr, { userId: user.id, requestId })
+      return NextResponse.json({ error: mpLookupErr.message }, { status: 500 })
+    }
+
+    const hasExistingMentorProfile = (existingMpRows?.length ?? 0) > 0
+
+    let linkedinForUpsert: string | null = linkedinFromPayload
+    if (!linkedinForUpsert) {
+      if (!hasExistingMentorProfile) {
+        return NextResponse.json(
+          { error: "A valid LinkedIn profile URL is required for mentor verification." },
+          { status: 400 },
+        )
+      }
+      const { data: profRow, error: profFetchErr } = await supabase
+        .from("profiles")
+        .select("linkedin_url")
+        .eq("id", user.id)
+        .maybeSingle()
+      if (profFetchErr) {
+        logSupabaseError("profiles.linkedin_fetch", profFetchErr, { userId: user.id, requestId })
+        return NextResponse.json({ error: profFetchErr.message }, { status: 500 })
+      }
+      linkedinForUpsert =
+        normalizeLinkedInProfileUrl(
+          typeof profRow?.linkedin_url === "string" ? profRow.linkedin_url : "",
+        ) || null
+    }
+
     const foci = normalizeMentorFoci(payload)
-    if (!foci?.length) {
+    if (foci.length === 0) {
       return NextResponse.json({ error: "Select at least one mentor listing type." }, { status: 400 })
     }
 
@@ -793,6 +943,7 @@ export async function POST(request: Request) {
             user.user_metadata?.picture ??
             user.user_metadata?.photo ??
             null,
+          linkedin_url: linkedinForUpsert,
           role_type: "mentor",
           preferred_language: "en",
           updated_at: new Date().toISOString(),
@@ -852,7 +1003,26 @@ export async function POST(request: Request) {
         ? payload.credentialCompanies.trim()
         : null
     const preferredMeetingPlatform =
-      payload.preferredMeetingPlatform === "zoom" ? "zoom" : "google_meet"
+      payload.preferredMeetingPlatform === "zoom"
+        ? "zoom"
+        : payload.preferredMeetingPlatform === "both"
+          ? "both"
+          : "google_meet"
+
+    /** Once any listing has been approved (`is_active`), later onboarding saves stay live without re-review. */
+    const { data: activeApprovalRows, error: activeApprovalErr } = await supabase
+      .from("mentor_profiles")
+      .select("id")
+      .eq("profile_id", user.id)
+      .eq("is_active", true)
+      .limit(1)
+
+    if (activeApprovalErr) {
+      logSupabaseError("mentor_profiles.lookup_active", activeApprovalErr, { userId: user.id, requestId })
+      return NextResponse.json({ error: activeApprovalErr.message }, { status: 500 })
+    }
+
+    const listingAlreadyApproved = (activeApprovalRows?.length ?? 0) > 0
 
     let primaryMentorId: string | null = null
 
@@ -899,6 +1069,9 @@ export async function POST(request: Request) {
       return null as string | null
     }
 
+    /** Dual `(profile_id, mentor_focus)` schema only — legacy single-row upsert cannot remove a focus. */
+    let usedLegacySingleRowMentorProfile = false
+
     for (const mentorFocus of foci) {
       const titles = await resolveMentorListingTitles(supabase, user.id, mentorFocus, payload, {
         userId: user.id,
@@ -910,7 +1083,7 @@ export async function POST(request: Request) {
           ? payload.industry.trim()
           : "Tech"
 
-      const mentorProfileShared = {
+      const mentorProfileBase = {
         profile_id: user.id,
         title: titles.title,
         title_zh: titles.title_zh,
@@ -921,12 +1094,13 @@ export async function POST(request: Request) {
         destination_flag: destination.flag,
         industry: listingIndustry,
         timezone: payload.timezone,
-        is_active: true,
+        is_active: listingAlreadyApproved,
         identity_status: identityStatus,
         credential_schools: credentialSchools,
         credential_companies: credentialCompanies,
         preferred_meeting_platform: preferredMeetingPlatform,
       }
+      const mentorProfileShared = { ...mentorProfileBase, services_offered: true }
 
       const {
         identity_status: _omitIdentity,
@@ -944,6 +1118,17 @@ export async function POST(request: Request) {
         .select("id")
         .single()
 
+      if (mentorError && isSupabaseMissingColumn(mentorError, "services_offered")) {
+        ;({ data: mentorData, error: mentorError } = await supabase
+          .from("mentor_profiles")
+          .upsert(
+            { ...mentorProfileBase, mentor_focus: mentorFocus },
+            { onConflict: "profile_id,mentor_focus" }
+          )
+          .select("id")
+          .single())
+      }
+
       if (mentorError && isSupabaseMissingMentorCredentialColumns(mentorError)) {
         ;({ data: mentorData, error: mentorError } = await supabase
           .from("mentor_profiles")
@@ -955,17 +1140,57 @@ export async function POST(request: Request) {
           .single())
       }
 
+      if (mentorError && isSupabaseMissingColumn(mentorError, "services_offered")) {
+        const {
+          identity_status: _i,
+          credential_schools: _s,
+          credential_companies: _c,
+          ...mentorProfileBaseNoCred
+        } = mentorProfileBase
+        ;({ data: mentorData, error: mentorError } = await supabase
+          .from("mentor_profiles")
+          .upsert(
+            { ...mentorProfileBaseNoCred, mentor_focus: mentorFocus },
+            { onConflict: "profile_id,mentor_focus" }
+          )
+          .select("id")
+          .single())
+      }
+
       if (mentorError && isSupabaseMissingColumn(mentorError, "mentor_focus")) {
+        usedLegacySingleRowMentorProfile = true
         let { data: legacyRow, error: legacyErr } = await supabase
           .from("mentor_profiles")
           .upsert(mentorProfileShared, { onConflict: "profile_id" })
           .select("id")
           .single()
 
+        if (legacyErr && isSupabaseMissingColumn(legacyErr, "services_offered")) {
+          ;({ data: legacyRow, error: legacyErr } = await supabase
+            .from("mentor_profiles")
+            .upsert(mentorProfileBase, { onConflict: "profile_id" })
+            .select("id")
+            .single())
+        }
+
         if (legacyErr && isSupabaseMissingMentorCredentialColumns(legacyErr)) {
           ;({ data: legacyRow, error: legacyErr } = await supabase
             .from("mentor_profiles")
             .upsert(mentorProfileSharedNoCred, { onConflict: "profile_id" })
+            .select("id")
+            .single())
+        }
+
+        if (legacyErr && isSupabaseMissingColumn(legacyErr, "services_offered")) {
+          const {
+            identity_status: _i2,
+            credential_schools: _s2,
+            credential_companies: _c2,
+            ...mentorProfileBaseNoCredLegacy
+          } = mentorProfileBase
+          ;({ data: legacyRow, error: legacyErr } = await supabase
+            .from("mentor_profiles")
+            .upsert(mentorProfileBaseNoCredLegacy, { onConflict: "profile_id" })
             .select("id")
             .single())
         }
@@ -1013,6 +1238,36 @@ export async function POST(request: Request) {
       const milestoneErr = await applyMilestonesForMentor(mentorId)
       if (milestoneErr) {
         return NextResponse.json({ error: milestoneErr }, { status: 500 })
+      }
+    }
+
+    if (!usedLegacySingleRowMentorProfile) {
+      for (const focus of ["study", "career"] as const) {
+        if (foci.includes(focus)) continue
+        const { error: pauseErr } = await supabase
+          .from("mentor_profiles")
+          .update({ services_offered: false })
+          .eq("profile_id", user.id)
+          .eq("mentor_focus", focus)
+        if (pauseErr) {
+          if (isSupabaseMissingColumn(pauseErr, "services_offered")) {
+            return NextResponse.json(
+              {
+                error:
+                  "Cannot pause Study/Career listing yet because DB column `mentor_profiles.services_offered` is missing. Please run migration `20260510120000_mentor_profiles_services_offered.sql`.",
+              },
+              { status: 409 }
+            )
+          }
+          if (isSupabaseMissingColumn(pauseErr, "mentor_focus")) {
+            break
+          }
+          logSupabaseError("mentor_profiles.pause_deselected_focus", pauseErr, {
+            userId: user.id,
+            requestId,
+          })
+          return NextResponse.json({ error: pauseErr.message }, { status: 500 })
+        }
       }
     }
 
@@ -1069,10 +1324,20 @@ export async function POST(request: Request) {
       }
     }
 
-    const { data: persistedRows, error: persistedErr } = await supabase
+    const persistedRes = await supabase
       .from("mentor_profiles")
-      .select("mentor_focus")
+      .select("mentor_focus, services_offered")
       .eq("profile_id", user.id)
+
+    let persistedRows: MentorProfileFocusListingRow[] | null =
+      (persistedRes.data ?? null) as MentorProfileFocusListingRow[] | null
+    let persistedErr = persistedRes.error
+
+    if (persistedErr && isSupabaseMissingColumn(persistedErr, "services_offered")) {
+      const pr = await supabase.from("mentor_profiles").select("mentor_focus").eq("profile_id", user.id)
+      persistedRows = (pr.data ?? null) as MentorProfileFocusListingRow[] | null
+      persistedErr = pr.error
+    }
 
     if (persistedErr) {
       logSupabaseError("mentor_profiles.verify_after_post", persistedErr, { userId: user.id, requestId })
@@ -1081,6 +1346,7 @@ export async function POST(request: Request) {
     const persistedMentorFoci = Array.from(
       new Set(
         (persistedRows ?? [])
+          .filter((r) => r.services_offered !== false)
           .map((r) => r.mentor_focus as string | null | undefined)
           .filter((x): x is "study" | "career" => x === "study" || x === "career")
       )
@@ -1117,6 +1383,7 @@ export async function POST(request: Request) {
         missingRequestedFoci,
         warnings: persistWarnings,
         profileId: user.id,
+        pendingListingReview: !listingAlreadyApproved,
       },
       { status: 201 }
     )

@@ -177,7 +177,7 @@ export default function DiscoverPage() {
               )}
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 p-6">
+          <SheetContent side="left" className="w-72 py-6 pl-6 pr-14">
             <FilterSidebar filters={filters} onFiltersChange={setFilters} />
           </SheetContent>
         </Sheet>

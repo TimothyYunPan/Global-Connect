@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { Check } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { PathwayTimeline } from '@/components/pathway-timeline';
@@ -37,11 +36,6 @@ export function MentorCard({ mentor, variant = 'card' }: MentorCardProps) {
               <span className="text-sm font-medium text-foreground">
                 {t(mentor.name, mentor.nameZh)}
               </span>
-              {mentor.verified && (
-                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-foreground">
-                  <Check className="h-2 w-2 text-background" strokeWidth={3} />
-                </span>
-              )}
             </div>
             <p className="text-xs text-muted-foreground truncate">
               {mentor.company?.trim()
@@ -89,11 +83,6 @@ export function MentorCard({ mentor, variant = 'card' }: MentorCardProps) {
                   BOOKING_DOMAIN_LABELS[mentor.mentorFocus].zh,
                 )}
               </Badge>
-              {mentor.verified && (
-                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-foreground shrink-0">
-                  <Check className="h-2 w-2 text-background" strokeWidth={3} />
-                </span>
-              )}
             </div>
             <p className="truncate text-xs text-muted-foreground">
               {mentor.company?.trim()

@@ -2,7 +2,7 @@
 
 import { Suspense, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Loader2, Linkedin, Mail } from "lucide-react"
+import { Loader2, Mail } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { createBrowserSupabaseClient } from "@/lib/supabase/client"
 
-type OAuthProvider = "google" | "linkedin_oidc"
+type OAuthProvider = "google"
 
 function LoginForm() {
   const searchParams = useSearchParams()
@@ -22,13 +22,19 @@ function LoginForm() {
 
   const authError = searchParams.get("error")
 
+  const safeRedirectNext = useMemo(() => {
+    const raw = searchParams.get("next")?.trim()
+    if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw
+    return "/dashboard"
+  }, [searchParams])
+
   const handleOAuth = async (provider: OAuthProvider) => {
     setLoadingProvider(provider)
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeRedirectNext)}`,
         },
       })
       if (error) {
@@ -53,7 +59,7 @@ function LoginForm() {
       const { error } = await supabase.auth.signInWithOtp({
         email: email.trim(),
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeRedirectNext)}`,
           shouldCreateUser: isSignUp,
         },
       })
@@ -101,8 +107,8 @@ function LoginForm() {
           <CardTitle className="text-2xl">{isSignUp ? "Create account" : "Welcome back"}</CardTitle>
           <CardDescription>
             {isSignUp
-              ? "Start with LinkedIn for trust, Google for speed, or email magic link."
-              : "Continue with LinkedIn, Google, or email magic link."}
+              ? "Sign up with Google or use an email magic link."
+              : "Sign in with Google or use an email magic link."}
           </CardDescription>
           {authError && (
             <p className="text-xs text-destructive">
@@ -111,19 +117,6 @@ function LoginForm() {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          <Button
-            className="w-full justify-start gap-2"
-            onClick={() => handleOAuth("linkedin_oidc")}
-            disabled={loadingProvider !== null || magicLinkLoading}
-          >
-            {loadingProvider === "linkedin_oidc" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Linkedin className="h-4 w-4" />
-            )}
-            {isSignUp ? "Sign up with LinkedIn" : "Sign in with LinkedIn"}
-          </Button>
-
           <Button
             variant="outline"
             className="w-full"

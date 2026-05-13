@@ -57,6 +57,7 @@ export default async function DashboardPage() {
     completed_by?: string | null
     thank_you_note?: string | null
     created_at?: string | null
+    meeting_link?: string | null
     mentor_profiles: { mentor_focus: string | null; timezone?: string | null } | { mentor_focus: string | null; timezone?: string | null }[] | null
   }>).map((row) => {
     const nested = row.mentor_profiles
@@ -91,6 +92,7 @@ export default async function DashboardPage() {
       completedBy: (row.completed_by === "mentee" ? "mentee" : row.completed_by === "mentor" ? "mentor" : row.completed_by === "both" ? "both" : row.completed_by === "no_show" ? "no_show" : null) as "mentee" | "mentor" | "both" | "no_show" | null,
       thankYouNote: row.thank_you_note ?? null,
       createdAt: row.created_at ?? null,
+      meetingLink: row.meeting_link ?? null,
     }
   })
 
@@ -106,10 +108,22 @@ export default async function DashboardPage() {
     return count ?? 0
   }
 
+  /** Matches API metrics: closed as happened — excludes only `no_show` (legacy null/mentee/both included). */
+  const countActuallyCompletedSessions = async () => {
+    if (!menteeProfile?.id) return 0
+    const { count } = await supabase
+      .from("appointments")
+      .select("id", { count: "exact", head: true })
+      .eq("mentee_journey_id", menteeProfile.id)
+      .in("status", ["finished", "completed"])
+      .or("completed_by.is.null,completed_by.eq.mentor,completed_by.eq.mentee,completed_by.eq.both")
+    return count ?? 0
+  }
+
   const [pending, confirmed, completed, cancelled] = await Promise.all([
     countByStatus("pending"),
     countByStatus("confirmed"),
-    countByStatus("completed"),
+    countActuallyCompletedSessions(),
     countByStatus("cancelled"),
   ])
 
@@ -118,6 +132,7 @@ export default async function DashboardPage() {
       authenticated
       initialAppointments={appointments}
       initialMetrics={{ pending, confirmed, completed, cancelled }}
+      initialScope="mentee"
       sidebarIdentity={{
         fullName: profile?.full_name || user.email || "User",
         roleType: mentorProfile?.id ? "mentor" : "mentee",

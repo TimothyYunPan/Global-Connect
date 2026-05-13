@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog"
 import { useI18n } from "@/lib/i18n"
 import { buildThankYouTemplate, markAsked } from "@/lib/session-completion"
-import { formatAppointmentTime } from "@/lib/appointment-time"
+import { formatAppointmentLocalDate, formatAppointmentTime } from "@/lib/appointment-time"
 import type { Appointment } from "@/lib/data"
 
 interface SessionCompletionModalProps {
@@ -23,7 +23,11 @@ interface SessionCompletionModalProps {
   role: "mentee" | "mentor"
   userName: string
   onClose: () => void
-  onConfirmed: (apptId: string, thankYouNote?: string) => void
+  onConfirmed: (
+    apptId: string,
+    thankYouNote?: string,
+    meta?: { outcome?: "no_show"; role: "mentee" | "mentor" },
+  ) => void
 }
 
 export function SessionCompletionModal({
@@ -62,8 +66,14 @@ export function SessionCompletionModal({
         return
       }
       markAsked(appointment.id, role)
-      onConfirmed(appointment.id)
-      toast.success(t("Noted. Session marked as not happened.", "已記錄。此場次已標記為未發生。"))
+      onConfirmed(appointment.id, undefined, { outcome: "no_show", role })
+      if (role === "mentee") {
+        toast.success(
+          t("Noted. Session marked as not happened.", "已記錄。此場次已標記為未進行。"),
+        )
+      } else {
+        toast.success(t("Noted. Session marked as not happened.", "已記錄。此場次已標記為未發生。"))
+      }
       onClose()
     } finally {
       setSubmitting(false)
@@ -84,7 +94,7 @@ export function SessionCompletionModal({
         return
       }
       markAsked(appointment.id, role)
-      onConfirmed(appointment.id, undefined)
+      onConfirmed(appointment.id, undefined, { role: "mentor" })
       toast.success(t("Great! Session marked as completed.", "太好了！已標記為完成。"))
       onClose()
     } finally {
@@ -112,7 +122,9 @@ export function SessionCompletionModal({
         return
       }
       markAsked(appointment.id, role)
-      onConfirmed(appointment.id, skip ? undefined : note || undefined)
+      onConfirmed(appointment.id, skip ? undefined : note || undefined, {
+        role: "mentee",
+      })
       toast.success(
         skip
           ? t("Session marked as completed!", "已標記為完成！")
@@ -146,14 +158,18 @@ export function SessionCompletionModal({
 
             <div className="rounded-md border border-border bg-secondary/30 px-4 py-3 text-sm text-muted-foreground">
               <p className="font-medium text-foreground">{counterpartyName}</p>
-              <p className="mt-0.5">{appointment.date} · {formatAppointmentTime(appointment.date, appointment.timeSlot, appointment.mentorTimezone)}</p>
+              <p className="mt-0.5">
+                {formatAppointmentLocalDate(appointment.date, appointment.timeSlot, appointment.mentorTimezone)} ·{" "}
+                {formatAppointmentTime(appointment.date, appointment.timeSlot, appointment.mentorTimezone)}
+              </p>
             </div>
 
             <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-end">
-              <Button variant="outline" onClick={handleNo} disabled={submitting}>
+              <Button type="button" variant="outline" onClick={handleNo} disabled={submitting}>
                 {t("No, it didn't happen", "沒有進行")}
               </Button>
               <Button
+                type="button"
                 onClick={role === "mentee" ? handleMenteeYes : handleMentorYes}
                 disabled={submitting}
               >
@@ -188,20 +204,9 @@ export function SessionCompletionModal({
               rows={4}
               className="resize-none text-sm"
             />
-
-            <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
-              <Button
-                variant="ghost"
-                onClick={() => handleNoShowSubmit(true)}
-                disabled={submitting}
-                className="sm:mr-auto text-muted-foreground"
-              >
-                {t("Skip", "略過")}
-              </Button>
-              <Button onClick={() => handleNoShowSubmit(false)} disabled={submitting}>
-                {submitting ? t("Saving…", "儲存中…") : t("Submit", "送出")}
-              </Button>
-            </DialogFooter>
+            <Button type="button" onClick={() => handleNoShowSubmit(false)} disabled={submitting} >
+              {submitting ? t("Saving…", "儲存中…") : t("Submit", "送出")}
+            </Button>
           </>
         ) : (
           <>
@@ -237,6 +242,7 @@ export function SessionCompletionModal({
 
             <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
               <Button
+                type="button"
                 variant="ghost"
                 onClick={() => handleSendThankYou(true)}
                 disabled={submitting}
@@ -244,7 +250,11 @@ export function SessionCompletionModal({
               >
                 {t("Skip for now", "先跳過")}
               </Button>
-              <Button onClick={() => handleSendThankYou(false)} disabled={submitting || !note.trim()}>
+              <Button
+                type="button"
+                onClick={() => handleSendThankYou(false)}
+                disabled={submitting || !note.trim()}
+              >
                 {submitting ? t("Sending…", "傳送中…") : t("Send to mentor", "傳送給導師")}
               </Button>
             </DialogFooter>

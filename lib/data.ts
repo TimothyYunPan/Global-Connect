@@ -53,8 +53,13 @@ export interface Mentor {
    * Public profile only: merged from the career listing row (Discover / Explore → Job).
    */
   publicCareerCredentialCompanies?: string | null
-  /** Mentor's preferred meeting platform for booking links. */
-  preferredMeetingPlatform?: "google_meet" | "zoom" | null
+  /** Mentor's preferred meeting platform for booking links (`both` = either Meet or Zoom). */
+  preferredMeetingPlatform?: "google_meet" | "zoom" | "both" | null
+  /**
+   * When false, mentor paused this listing for new bookings (row kept; appointments unchanged).
+   * Omitted / true = accepting requests for this study/career listing.
+   */
+  servicesOffered?: boolean
 }
 
 export const INDUSTRIES = ["Tech", "Finance", "Design", "Healthcare", "Education", "Consulting"]
@@ -315,7 +320,8 @@ export interface Appointment {
   mentorNameZh: string
   date: string
   timeSlot: string
-  status: "pending" | "confirmed" | "completed" | "cancelled"
+  /** `finished` = session closed (happened or no-show). `completed` is legacy until DB migrated. */
+  status: "pending" | "confirmed" | "finished" | "completed" | "cancelled"
   type: "sent" | "received"
   message: string
   /** Mentor's IANA timezone string (e.g. "America/Los_Angeles"). */
@@ -383,7 +389,7 @@ export const appointments: Appointment[] = [
     date: "2026-03-08",
     timeSlot: "11:00 AM",
     mentorTimezone: "Asia/Tokyo",
-    status: "completed",
+    status: "finished",
     type: "sent",
     message: "Thank you for the insightful session!",
   },

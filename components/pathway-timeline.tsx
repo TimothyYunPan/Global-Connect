@@ -85,7 +85,9 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
                 {index < milestones.length - 1 && <div className="h-8 w-px bg-border" />}
               </div>
               <div className="min-w-0 flex-1 pt-1.5 pb-4">
-                <p className="break-words text-sm font-medium text-foreground">{milestone.label}</p>
+                <p className="break-words text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                  {milestone.label}
+                </p>
               </div>
             </div>
           )
@@ -97,8 +99,8 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
   const circleClass = compact ? "h-6 w-6" : "h-7 w-7"
   const flagSize = compact ? "text-xs" : "text-sm"
   const labelClass = compact
-    ? "mt-1 line-clamp-2 w-full px-0.5 text-center text-[9px] font-medium leading-tight text-foreground"
-    : "mt-1.5 line-clamp-4 w-full max-w-[6.25rem] break-words px-0.5 text-center text-[10px] font-medium leading-snug text-foreground sm:max-w-[8rem]"
+    ? "mt-1 line-clamp-2 w-full max-w-full break-words px-0.5 text-center text-[9px] font-medium leading-tight text-foreground [overflow-wrap:anywhere]"
+    : "mt-1.5 line-clamp-4 w-full max-w-[6.25rem] break-words px-0.5 text-center text-[10px] font-medium leading-snug text-foreground [overflow-wrap:anywhere] sm:max-w-[8rem]"
   const timeUnderFlagClass = compact
     ? "mt-1 line-clamp-1 w-full max-w-[3rem] px-0.5 text-center text-[7px] tabular-nums text-muted-foreground"
     : "mt-1 line-clamp-1 w-full px-0.5 text-center text-[8px] font-normal tabular-nums text-muted-foreground"
@@ -143,7 +145,7 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
               {i > 0 && <PathConnector compact={compact} />}
               {showFlag && m.flag && (
                 <>
-                  <div className={cn("flex shrink-0 flex-col items-center", colWidth)}>
+                  <div className={cn("flex min-w-0 shrink-0 flex-col items-center overflow-hidden", colWidth)}>
                     <div
                       className={cn(
                         "flex shrink-0 items-center justify-center rounded-full border border-border bg-background",
@@ -159,7 +161,7 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
                   <PathConnector compact={compact} />
                 </>
               )}
-              <div className={cn("flex shrink-0 flex-col items-center", colWidth)}>
+              <div className={cn("flex min-w-0 shrink-0 flex-col items-center overflow-hidden", colWidth)}>
                 <div
                   className={cn(
                     "flex shrink-0 items-center justify-center rounded-full border border-border bg-background",

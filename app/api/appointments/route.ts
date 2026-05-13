@@ -197,13 +197,24 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: mentorRow, error: mentorError } = await supabase
+  const mentorSelectWithServices =
+    'id, profile_id, mentor_focus, services_offered, timezone, preferred_meeting_platform, profiles!inner(full_name, full_name_zh)';
+  const mentorSelectLegacy =
+    'id, profile_id, mentor_focus, timezone, preferred_meeting_platform, profiles!inner(full_name, full_name_zh)';
+
+  let { data: mentorRow, error: mentorError } = await supabase
     .from('mentor_profiles')
-    .select(
-      'id, profile_id, mentor_focus, timezone, preferred_meeting_platform, profiles!inner(full_name, full_name_zh)',
-    )
+    .select(mentorSelectWithServices)
     .eq('id', mentorProfileId)
     .maybeSingle();
+
+  if (mentorError && isSupabaseMissingColumn(mentorError, 'services_offered')) {
+    ;({ data: mentorRow, error: mentorError } = await supabase
+      .from('mentor_profiles')
+      .select(mentorSelectLegacy)
+      .eq('id', mentorProfileId)
+      .maybeSingle());
+  }
 
   if (mentorError) {
     return NextResponse.json({ error: mentorError.message }, { status: 500 });
@@ -212,7 +223,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Mentor not found.' }, { status: 404 });
   }
 
-  const m = mentorRow as unknown as MentorProfileJoin;
+  const m = mentorRow as unknown as MentorProfileJoin & {
+    services_offered?: boolean | null;
+  };
+  if (!devMode && m.services_offered === false) {
+    return NextResponse.json(
+      {
+        error:
+          'This mentor is not accepting new bookings for this listing right now.',
+      },
+      { status: 403 },
+    );
+  }
+
   if (!devMode && m.profile_id === user.id) {
     return NextResponse.json(
       { error: 'You cannot book a session with yourself.' },
@@ -240,19 +263,31 @@ export async function POST(request: Request) {
       ? m.timezone.trim()
       : 'UTC';
   const preferredPlatform =
-    m.preferred_meeting_platform === 'zoom' ? 'zoom' : 'google_meet';
+    m.preferred_meeting_platform === 'zoom'
+      ? 'zoom'
+      : m.preferred_meeting_platform === 'both'
+        ? 'both'
+        : 'google_meet';
+  const isZoomLink = /^https?:\/\/([a-z0-9-]+\.)?zoom\.us\/.+/i.test(
+    meetingLink,
+  );
+  const isMeetLink = /^https?:\/\/meet\.google\.com\/.+/i.test(meetingLink);
   if (!devMode) {
     const validLink =
       preferredPlatform === 'zoom'
-        ? /^https?:\/\/([a-z0-9-]+\.)?zoom\.us\/.+/i.test(meetingLink)
-        : /^https?:\/\/meet\.google\.com\/.+/i.test(meetingLink);
+        ? isZoomLink
+        : preferredPlatform === 'google_meet'
+          ? isMeetLink
+          : isZoomLink || isMeetLink;
     if (!validLink) {
       return NextResponse.json(
         {
           error:
             preferredPlatform === 'zoom'
               ? 'Please provide a valid Zoom link.'
-              : 'Please provide a valid Google Meet link.',
+              : preferredPlatform === 'google_meet'
+                ? 'Please provide a valid Google Meet link.'
+                : 'Please provide a valid Google Meet or Zoom link.',
         },
         { status: 400 },
       );
@@ -361,7 +396,7 @@ export async function POST(request: Request) {
     status: 'confirmed' as const,
     type: 'sent' as const,
     message:
-      `${message}\n\nMeeting link (${preferredPlatform === 'zoom' ? 'Zoom' : 'Google Meet'}): ${meetingLink}`.trim(),
+      `${message}\n\nMeeting link (${isZoomLink ? 'Zoom' : isMeetLink ? 'Google Meet' : preferredPlatform === 'zoom' ? 'Zoom' : preferredPlatform === 'google_meet' ? 'Google Meet' : 'Meeting'}): ${meetingLink}`.trim(),
     meeting_link: meetingLink || null,
     booking_stage: bookingStage,
   };
@@ -653,10 +688,20 @@ export async function GET(request: Request) {
       return count ?? 0;
     };
 
+    const countActuallyCompletedMentor = async () => {
+      const { count } = await supabase
+        .from('appointments')
+        .select('id', { count: 'exact', head: true })
+        .in('mentor_profile_id', mentorIds)
+        .in('status', ['finished', 'completed'])
+        .or('completed_by.is.null,completed_by.eq.mentor,completed_by.eq.mentee,completed_by.eq.both');
+      return count ?? 0;
+    };
+
     const [pendingM, confirmedM, completedM, cancelledM] = await Promise.all([
       countByStatusMentor('pending'),
       countByStatusMentor('confirmed'),
-      countByStatusMentor('completed'),
+      countActuallyCompletedMentor(),
       countByStatusMentor('cancelled'),
     ]);
 
@@ -762,7 +807,9 @@ export async function GET(request: Request) {
           ? 'mentor'
           : row.completed_by === 'both'
             ? 'both'
-            : null) as 'mentee' | 'mentor' | 'both' | null,
+            : row.completed_by === 'no_show'
+              ? 'no_show'
+              : null) as 'mentee' | 'mentor' | 'both' | 'no_show' | null,
       thankYouNote: row.thank_you_note ?? null,
       mentorTimezone: parseAppointmentTimezone(row.mentor_profiles),
       createdAt: row.created_at ?? null,
@@ -781,10 +828,20 @@ export async function GET(request: Request) {
     return count ?? 0;
   };
 
+  const countActuallyCompletedMentee = async () => {
+    const { count } = await supabase
+      .from('appointments')
+      .select('id', { count: 'exact', head: true })
+      .eq('mentee_journey_id', menteeProfile.id)
+      .in('status', ['finished', 'completed'])
+      .or('completed_by.is.null,completed_by.eq.mentor,completed_by.eq.mentee,completed_by.eq.both');
+    return count ?? 0;
+  };
+
   const [pending, confirmed, completed, cancelled] = await Promise.all([
     countByStatus('pending'),
     countByStatus('confirmed'),
-    countByStatus('completed'),
+    countActuallyCompletedMentee(),
     countByStatus('cancelled'),
   ]);
 

@@ -43,7 +43,7 @@ function persistUserMode(mode: UserMode) {
   window.localStorage.setItem(USER_MODE_STORAGE_KEY, mode)
 }
 
-interface MentorProfile {
+export interface MentorProfile {
   mentorId: string
   name: string
   role: string
@@ -53,6 +53,8 @@ interface MentorProfile {
   destinationCountry: string
   /** Which listing row `mentorId` refers to (study vs career). */
   mentorFocus: "study" | "career"
+  /** Discover listing: false while LinkedIn / profile review is pending. */
+  listingActive: boolean
 }
 
 export type MentorModalIntent = "create" | "edit"
@@ -118,15 +120,24 @@ export function useAppContext() {
   return useContext(AppContext)
 }
 
-export function AppProviders({ children }: { children: ReactNode }) {
+export function AppProviders({
+  children,
+  initialAuthUser: initialAuthUserProp,
+}: {
+  children: ReactNode
+  /** Server `getUser()` from cookies; omit/`undefined` if unavailable — client falls back to `getSession()`. */
+  initialAuthUser?: User | null
+}) {
   const [mentorModalOpen, setMentorModalOpen] = useState(false)
   const [mentorModalIntent, setMentorModalIntent] = useState<MentorModalIntent>("create")
   const [mentorModalEditProfileId, setMentorModalEditProfileId] = useState<string | null>(null)
   const [userMode, setUserMode] = useState<UserMode>("mentee")
   const [isMentorSetup, setIsMentorSetup] = useState(false)
   const [mentorProfile, setMentorProfile] = useState<MentorProfile | null>(null)
-  const [authUser, setAuthUser] = useState<User | null>(null)
-  const [authLoading, setAuthLoading] = useState(true)
+  const [authUser, setAuthUser] = useState<User | null>(() =>
+    initialAuthUserProp !== undefined ? initialAuthUserProp : null,
+  )
+  const [authLoading, setAuthLoading] = useState(() => initialAuthUserProp === undefined)
   const supabase = useMemo(() => {
     try {
       return createBrowserSupabaseClient()
@@ -161,20 +172,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
     if (!supabase || !authUser || !isMentorSetup) {
       return true
-    }
-
-    // Listing visibility uses `is_active`; UI role does not. When acting as mentor again, stay discoverable.
-    if (mode === "mentor") {
-      const { error } = await supabase
-        .from("mentor_profiles")
-        .update({
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("profile_id", authUser.id)
-      if (error) {
-        console.error("[switchUserMode]", error.message)
-      }
     }
 
     return true
@@ -221,6 +218,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         destinationCountry: mentor.destination || "",
         mentorFocus:
           (mentor as { mentor_focus?: string }).mentor_focus === "career" ? "career" : "study",
+        listingActive: (mentor as { is_active?: boolean }).is_active === true,
       })
       setIsMentorSetup(true)
       const stored = readStoredUserMode()
@@ -255,6 +253,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }
 
     let mounted = true
+
+    if (initialAuthUserProp) {
+      void hydrateMentorState(initialAuthUserProp)
+    }
+
     supabase.auth.getSession().then(async ({ data }: { data: { session: Session | null } }) => {
       if (!mounted) return
       const user = data.session?.user ?? null
@@ -276,10 +279,15 @@ export function AppProviders({ children }: { children: ReactNode }) {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [supabase, hydrateMentorState])
+  }, [supabase, hydrateMentorState, initialAuthUserProp])
 
   const [notificationCount, setNotificationCount] = useState(0)
-  const [readNotificationIds, setReadNotificationIds] = useState<Set<string>>(() => loadReadIds())
+  // Must match server first paint (empty); loading localStorage on the client initializer breaks hydration.
+  const [readNotificationIds, setReadNotificationIds] = useState<Set<string>>(() => new Set())
+
+  useEffect(() => {
+    setReadNotificationIds(loadReadIds())
+  }, [])
 
   const isNotificationRead = useCallback((id: string) => readNotificationIds.has(id), [readNotificationIds])
 

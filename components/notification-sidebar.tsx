@@ -1,8 +1,8 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef } from "react"
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import Link from "next/link"
-import { ChevronDown, ChevronUp, Bell } from "lucide-react"
+import { Bell, ChevronDown, ChevronUp, Settings2 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   Sheet,
@@ -14,12 +14,38 @@ import {
 import { useAppContext } from "@/components/app-providers"
 import { useNotificationRead } from "@/hooks/use-notification-read"
 import { useI18n } from "@/lib/i18n"
-import { formatAppointmentTime, isAppointmentExpired } from "@/lib/appointment-time"
+import {
+  formatAppointmentLocalDate,
+  formatAppointmentTime,
+  isAppointmentExpired,
+} from "@/lib/appointment-time"
 import { cn } from "@/lib/utils"
 import type { Appointment } from "@/lib/data"
+import { isFinishedStatus } from "@/lib/appointment-status"
+import { isMentorNewBookingInboxItem } from "@/lib/mentor-booking-notification"
 import { SessionCompletionModal } from "@/components/session-completion-modal"
+import { requestOpenMentorAvailability } from "@/lib/open-mentor-availability"
 
 const PENDING_COMPLETION_SUFFIX = "-pending-completion"
+
+/** Sort rule: pending first → unread before read → newest first. Used when the sidebar opens (not while interacting). */
+function compareNotifications(
+  a: Appointment,
+  b: Appointment,
+  read: (id: string) => boolean,
+) {
+  const aPending = a.inboxKind === "pending_completion" ? 0 : 1
+  const bPending = b.inboxKind === "pending_completion" ? 0 : 1
+  if (aPending !== bPending) return aPending - bPending
+  const aUnread =
+    a.inboxKind === "pending_completion" || !read(a.id) ? 0 : 1
+  const bUnread =
+    b.inboxKind === "pending_completion" || !read(b.id) ? 0 : 1
+  if (aUnread !== bUnread) return aUnread - bUnread
+  const ta = a.createdAt ? new Date(a.createdAt).getTime() : new Date(a.date).getTime()
+  const tb = b.createdAt ? new Date(b.createdAt).getTime() : new Date(b.date).getTime()
+  return tb - ta
+}
 
 interface NotificationSidebarProps {
   open: boolean
@@ -32,11 +58,14 @@ function NotificationItem({
   isRead,
   onRead,
   onOpenCompletion,
+  onNavigate,
 }: {
   appt: Appointment
   isRead: boolean
   onRead: () => void
   onOpenCompletion?: (appt: Appointment) => void
+  /** Close the sheet when following an in-app link (e.g. dashboard deep link). */
+  onNavigate?: () => void
 }) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
@@ -46,10 +75,11 @@ function NotificationItem({
   const isThankYou = appt.inboxKind === "thank_you_received"
   const isPendingCompletion = appt.inboxKind === "pending_completion"
   const isAvailabilityRequest = appt.inboxKind === "availability_request"
+  const isNewBookingNotice = isMentorNewBookingInboxItem(appt)
 
   const counterpartyName = isAvailabilityRequest
     ? (appt.menteeName ?? "Mentee")
-    : isMenteeCancelled || isThankYou
+    : isMenteeCancelled || isThankYou || isNewBookingNotice
     ? (appt.menteeName ?? "Mentee")
     : (appt.mentorName ?? "Mentor")
   const initials = counterpartyName
@@ -66,12 +96,19 @@ function NotificationItem({
       : isPendingCompletion
         ? t("session ended — awaiting confirmation", "場次已結束，等待確認")
       : isAvailabilityRequest
-        ? t("is hoping you can open some availability next week", "希望你下週可以開放一些可預約時段")
+        ? t(
+            "is hoping you can open some availability this week or next week",
+            "希望你這週或下週可以開放一些可預約時段",
+          )
+      : isNewBookingNotice
+        ? t("booked a session with you", "預約了你的時段")
         : t("cancelled your booking", "取消了你的預約")
 
   const reason = isThankYou
     ? (appt.thankYouNote?.trim() ?? "")
     : isAvailabilityRequest
+      ? ""
+    : isNewBookingNotice
       ? (appt.message?.trim() ?? "")
     : (!isPendingCompletion ? appt.cancellationReason?.trim() ?? "" : "")
 
@@ -112,8 +149,24 @@ function NotificationItem({
             <span className="text-muted-foreground">{actionLabel}</span>
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {appt.date} · {formatAppointmentTime(appt.date, appt.timeSlot, appt.mentorTimezone)}
+            {formatAppointmentLocalDate(appt.date, appt.timeSlot, appt.mentorTimezone)} ·{" "}
+            {formatAppointmentTime(appt.date, appt.timeSlot, appt.mentorTimezone)}
           </p>
+
+          {isAvailabilityRequest && (
+            <a
+              href="/dashboard#mentor-availability"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+                e.preventDefault()
+                requestOpenMentorAvailability(() => onNavigate?.())
+              }}
+              className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-primary/35 bg-primary/5 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+            >
+              <Settings2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {t("Open my availability", "前往設定可用時間")}
+            </a>
+          )}
 
           {isPendingCompletion && (
             <button
@@ -134,12 +187,20 @@ function NotificationItem({
               {expanded ? (
                 <>
                   <ChevronUp className="h-3 w-3" />
-                  {isThankYou ? t("Hide note", "收起感謝信") : t("Hide reason", "收起原因")}
+                  {isThankYou
+                    ? t("Hide note", "收起感謝信")
+                    : isNewBookingNotice
+                      ? t("Hide message", "收起留言")
+                      : t("Hide reason", "收起原因")}
                 </>
               ) : (
                 <>
                   <ChevronDown className="h-3 w-3" />
-                  {isThankYou ? t("View thank-you note", "查看感謝信") : t("View reason", "查看原因")}
+                  {isThankYou
+                    ? t("View thank-you note", "查看感謝信")
+                    : isNewBookingNotice
+                      ? t("View message", "查看留言")
+                      : t("View reason", "查看原因")}
                 </>
               )}
             </button>
@@ -156,7 +217,7 @@ function NotificationItem({
           )}
 
           {expanded && reason && (
-            <div className="mt-2 rounded-md border border-border bg-secondary/50 px-3 py-2">
+            <div className="mt-2 rounded-md border border-border bg-secondary/50 px-3 py-2 [overflow-anchor:none]">
               <p className="text-xs text-foreground whitespace-pre-wrap">{reason}</p>
             </div>
           )}
@@ -168,7 +229,7 @@ function NotificationItem({
 
 export function NotificationSidebar({ open, onOpenChange, userName = "You" }: NotificationSidebarProps) {
   const { t } = useI18n()
-  const { authUser, userMode, setNotificationCount } = useAppContext()
+  const { authUser, setNotificationCount } = useAppContext()
   const { isRead, markRead } = useNotificationRead()
 
   const [notifications, setNotifications] = useState<Appointment[]>([])
@@ -176,6 +237,9 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
   const [fetched, setFetched] = useState(false)
   const [completionTarget, setCompletionTarget] = useState<Appointment | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  /** Snapshot sort once per panel open (not live); reset when sheet closes. */
+  const panelSortSnapshottedRef = useRef(false)
+  const [panelOrderIds, setPanelOrderIds] = useState<string[] | null>(null)
 
   const fetchNotifications = useCallback(async (showSpinner = true) => {
     if (!authUser) return
@@ -184,17 +248,36 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
     abortRef.current = controller
     if (showSpinner) setLoading(true)
     try {
-      const scope = userMode === "mentor" ? "mentor" : "mentee"
-      const res = await fetch(`/api/appointments?scope=${scope}`, { signal: controller.signal })
-      if (!res.ok) return
-      const json = await res.json()
-      const data: Appointment[] = Array.isArray(json) ? json : (json.appointments ?? [])
+      const [mentorRes, menteeRes] = await Promise.all([
+        fetch("/api/appointments?scope=mentor", { signal: controller.signal }),
+        fetch("/api/appointments?scope=mentee", { signal: controller.signal }),
+      ])
+      if (!mentorRes.ok && !menteeRes.ok) return
+
+      const parseList = async (res: Response): Promise<Appointment[]> => {
+        if (!res.ok) return []
+        const json = await res.json()
+        return Array.isArray(json) ? json : (json.appointments ?? [])
+      }
+      const [mentorList, menteeList] = await Promise.all([
+        parseList(mentorRes),
+        parseList(menteeRes),
+      ])
+      // Same account may act as mentor on some bookings and mentee on others; merge without splitting by UI mode.
+      const seen = new Set<string>()
+      const data: Appointment[] = []
+      for (const a of [...menteeList, ...mentorList]) {
+        if (seen.has(a.id)) continue
+        seen.add(a.id)
+        data.push(a)
+      }
       const inbox = data.filter(
         (a) =>
           a.inboxKind === "mentor_cancelled" ||
           a.inboxKind === "mentee_cancelled" ||
           a.inboxKind === "thank_you_received" ||
-          a.inboxKind === "availability_request"
+          a.inboxKind === "availability_request" ||
+          isMentorNewBookingInboxItem(a),
       )
       // Synthetic pending-completion rows: show when this user hasn't confirmed yet.
       // Mentee (type=sent): confirmed+expired, or completed-by-mentor only.
@@ -204,7 +287,7 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
           if (a.inboxKind) return false
           if (!isAppointmentExpired(a.date, a.timeSlot, a.mentorTimezone, a.devExpiresAt)) return false
           if (a.status === "confirmed") return true
-          if (a.status === "completed") {
+          if (isFinishedStatus(a.status)) {
             if (a.type === "sent") return a.completedBy === "mentor"
             if (a.type === "received") return a.completedBy === "mentee"
           }
@@ -222,14 +305,7 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
     } finally {
       if (showSpinner && !controller.signal.aborted) setLoading(false)
     }
-  }, [authUser, userMode])
-
-  // Fetch on mount for badge count (silent — no spinner)
-  useEffect(() => {
-    if (authUser && !fetched) {
-      void fetchNotifications(false)
-    }
-  }, [authUser, fetched, fetchNotifications])
+  }, [authUser])
 
   // When sidebar opens: refetch fresh data and mark all regular notifications as read
   useEffect(() => {
@@ -238,11 +314,37 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  // Refetch when scope changes
+  // Snapshot sort once when this open finishes loading (not on every isRead change).
   useEffect(() => {
-    setFetched(false)
-    setNotifications([])
-  }, [userMode])
+    if (!open) {
+      panelSortSnapshottedRef.current = false
+      setPanelOrderIds(null)
+      return
+    }
+    if (loading || !fetched) return
+
+    const fixEmptySnap =
+      panelSortSnapshottedRef.current &&
+      (panelOrderIds?.length ?? 0) === 0 &&
+      notifications.length > 0
+    if (panelSortSnapshottedRef.current && !fixEmptySnap) return
+    if (fixEmptySnap) panelSortSnapshottedRef.current = false
+
+    panelSortSnapshottedRef.current = true
+    const sorted = [...notifications].sort((a, b) =>
+      compareNotifications(a, b, isRead),
+    )
+    setPanelOrderIds(sorted.map((a) => a.id))
+    // isRead omitted on purpose — only snapshot at sort time; marking read must not resort.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, loading, fetched, notifications, panelOrderIds])
+
+  const orderedAppointments = useMemo(() => {
+    if (!panelOrderIds?.length) return []
+    return panelOrderIds
+      .map((id) => notifications.find((n) => n.id === id))
+      .filter((n): n is Appointment => n != null)
+  }, [notifications, panelOrderIds])
 
   // pending_completion is always unread regardless of localStorage read state
   const unreadCount = notifications.filter(
@@ -253,8 +355,6 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
   useEffect(() => {
     if (fetched) setNotificationCount(unreadCount)
   }, [unreadCount, fetched, setNotificationCount])
-
-  const role: "mentee" | "mentor" = userMode === "mentor" ? "mentor" : "mentee"
 
   const handleOpenCompletion = useCallback((appt: Appointment) => {
     // strip the synthetic suffix to get the real appointment
@@ -288,7 +388,7 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
     {completionTarget && (
       <SessionCompletionModal
         appointment={completionTarget}
-        role={role}
+        role={completionTarget.type === "received" ? "mentor" : "mentee"}
         userName={userName}
         onClose={() => setCompletionTarget(null)}
         onConfirmed={handleCompletionConfirmed}
@@ -296,7 +396,7 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
     )}
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex flex-col p-0 w-full sm:max-w-sm">
-        <SheetHeader className="px-4 pt-4 pb-3 border-b border-border">
+        <SheetHeader className="border-b border-border pl-4 pr-14 pt-4 pb-3">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-foreground" />
             <SheetTitle className="text-base">
@@ -310,7 +410,7 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
           </div>
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto [overflow-anchor:none]">
           {loading && (
             <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
               {t("Loading…", "載入中…")}
@@ -325,28 +425,14 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
           )}
 
           {!loading &&
-            [...notifications]
-              .sort((a, b) => {
-                // pending_completion always first
-                const aPending = a.inboxKind === "pending_completion" ? 0 : 1
-                const bPending = b.inboxKind === "pending_completion" ? 0 : 1
-                if (aPending !== bPending) return aPending - bPending
-                // then unread before read
-                const aUnread = (a.inboxKind === "pending_completion" || !isRead(a.id)) ? 0 : 1
-                const bUnread = (b.inboxKind === "pending_completion" || !isRead(b.id)) ? 0 : 1
-                if (aUnread !== bUnread) return aUnread - bUnread
-                // then newest first
-                const ta = a.createdAt ? new Date(a.createdAt).getTime() : new Date(a.date).getTime()
-                const tb = b.createdAt ? new Date(b.createdAt).getTime() : new Date(b.date).getTime()
-                return tb - ta
-              })
-              .map((appt) => (
+            orderedAppointments.map((appt) => (
               <NotificationItem
                 key={appt.id}
                 appt={appt}
                 isRead={isRead(appt.id)}
                 onRead={() => markRead([appt.id])}
                 onOpenCompletion={appt.inboxKind === "pending_completion" ? handleOpenCompletion : undefined}
+                onNavigate={() => onOpenChange(false)}
               />
             ))}
         </div>

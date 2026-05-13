@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Menu, X, ArrowLeftRight, Bell } from "lucide-react"
+import { Menu, X, ArrowLeftRight, Bell, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -36,6 +36,8 @@ export function SiteHeader() {
   const pathname = usePathname()
   const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const desktopUserMenuTriggerId = "site-header-user-menu-trigger-desktop"
+  const mobileUserMenuTriggerId = "site-header-user-menu-trigger-mobile"
   const mentorProfilePath = mentorProfile?.mentorId ? `/mentor/${mentorProfile.mentorId}` : "/dashboard"
   const userDisplayName =
     (authUser?.user_metadata?.full_name as string | undefined) ??
@@ -62,7 +64,7 @@ export function SiteHeader() {
   const mentorNav = [
     { href: "/", label: t("Home", "首页") },
     { href: "/dashboard", label: t("Mentor Dashboard", "导师控制台") },
-    { href: mentorProfilePath, label: t("My Public Profile", "我的公开资料") },
+    { href: mentorProfilePath, label: t("My Public Profile", "我的公開頁面") },
   ]
 
   const navItems = userMode === "mentor" && isMentorSetup ? mentorNav : menteeNav
@@ -141,6 +143,13 @@ export function SiteHeader() {
                 >
                   {t("Become a Mentor", "成为导师")}
                 </button>
+              ) : authLoading ? (
+                <span
+                  className="inline-flex h-9 w-9 items-center justify-center"
+                  aria-label={t("Loading session", "载入登录状态")}
+                >
+                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                </span>
               ) : (
                 <Link
                   href="/login"
@@ -170,7 +179,10 @@ export function SiteHeader() {
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring">
+                  <button
+                    id={desktopUserMenuTriggerId}
+                    className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring"
+                  >
                     <Avatar className="h-8 w-8 border border-border">
                       <AvatarImage src={userAvatarUrl} alt={userDisplayName} />
                       <AvatarFallback className="bg-secondary text-xs font-medium text-foreground">
@@ -219,7 +231,10 @@ export function SiteHeader() {
           {!authLoading && authUser && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring">
+                <button
+                  id={mobileUserMenuTriggerId}
+                  className="rounded-full outline-none ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   <Avatar className="h-8 w-8 border border-border">
                     <AvatarImage src={userAvatarUrl} alt={userDisplayName} />
                     <AvatarFallback className="bg-secondary text-xs font-medium text-foreground">
@@ -308,6 +323,14 @@ export function SiteHeader() {
                   >
                     {t("Become a Mentor", "成为导师")}
                   </button>
+                ) : authLoading ? (
+                  <span
+                    className="inline-flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground"
+                    aria-label={t("Loading session", "载入登录状态")}
+                  >
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                    {t("Loading…", "载入中…")}
+                  </span>
                 ) : (
                   <Link
                     href="/login"

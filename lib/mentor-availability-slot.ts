@@ -38,10 +38,28 @@ const LONG_EN_TO_GRID: Record<string, GridDayName> = {
   Saturday: "Sat",
 }
 
-function noonWallClockInTz(dateIso: string, timeZone: string): Date {
+function pad2(n: number): string {
+  return String(n).padStart(2, "0")
+}
+
+/**
+ * Interprets Y-M-D + clock as wall time in `timeZone` and returns the UTC instant.
+ * Do not use `new Date(y, m, d, h)` here — that uses the **runtime** (browser/Node) local zone
+ * and breaks mentee UIs in a different IANA zone than the mentor listing.
+ */
+export function mentorWallClockToUtc(
+  dateIso: string,
+  hour24: number,
+  minute: number,
+  timeZone: string,
+): Date {
   const [y, mo, d] = dateIso.split("-").map(Number)
-  const wall = new Date(y, mo - 1, d, 12, 0, 0)
-  return fromZonedTime(wall, timeZone)
+  const wallLocalIso = `${y}-${pad2(mo)}-${pad2(d)}T${pad2(hour24)}:${pad2(minute)}:00`
+  return fromZonedTime(wallLocalIso, timeZone)
+}
+
+function noonWallClockInTz(dateIso: string, timeZone: string): Date {
+  return mentorWallClockToUtc(dateIso, 12, 0, timeZone)
 }
 
 /** Weekday Mon…Sun for a calendar date in the given timezone (availability pattern key). */
@@ -94,15 +112,32 @@ export function nextFourteenScheduleColumns(timeZone: string, now: Date = new Da
   }))
 }
 
+/**
+ * Mentor slot indices (0–23) whose start instant falls in `viewerLocalHour` (0–23) in `viewerTz`.
+ * Used to paint availability on a viewer-local 00:00–23:00 row grid.
+ */
+export function mentorSlotIndicesForViewerLocalHour(
+  dateIso: string,
+  viewerLocalHour: number,
+  mentorTz: string,
+  viewerTz: string,
+): number[] {
+  const out: number[] = []
+  for (let s = 0; s < 24; s += 1) {
+    const start = slotStartInstantUtc(dateIso, s, mentorTz)
+    const h = Number.parseInt(formatInTimeZone(start, viewerTz, "H"), 10)
+    if (h === viewerLocalHour) out.push(s)
+  }
+  return out
+}
+
 /** UTC instant when the slot starts in `timeZone`. */
 export function slotStartInstantUtc(dateIso: string, slotIndex: number, timeZone: string): Date {
   const hour = SLOT_START_HOURS_24[slotIndex]
   if (hour === undefined) {
     throw new Error("Invalid slot index.")
   }
-  const [y, mo, d] = dateIso.split("-").map(Number)
-  const wall = new Date(y, mo - 1, d, hour, 0, 0)
-  return fromZonedTime(wall, timeZone)
+  return mentorWallClockToUtc(dateIso, hour, 0, timeZone)
 }
 
 /** True if the slot start is strictly after `now` (mentee may book). */

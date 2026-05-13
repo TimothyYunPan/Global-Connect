@@ -29,6 +29,51 @@ export function RequiredStar() {
   )
 }
 
+/** Required — shown before optional creds so it isn’t grouped under “Optional”. */
+export function PreferredMeetingPlatformFields(props: {
+  value: "google_meet" | "zoom" | "both"
+  onChange: (v: "google_meet" | "zoom" | "both") => void
+  t: (en: string, zh: string) => string
+}) {
+  const { value, onChange, t } = props
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs text-muted-foreground">
+        {t("Preferred meeting platform", "偏好會議平台")}
+        <RequiredStar />
+      </Label>
+      <Select
+        value={value}
+        onValueChange={(v) =>
+          onChange(v === "zoom" ? "zoom" : v === "both" ? "both" : "google_meet")
+        }
+      >
+        <SelectTrigger className="border-border w-full min-w-0">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="google_meet">{t("Google Meet", "Google Meet")}</SelectItem>
+          <SelectItem value="zoom">{t("Zoom", "Zoom")}</SelectItem>
+          <SelectItem value="both">
+            {t("Either — Google Meet or Zoom", "皆可（Google Meet 或 Zoom，擇一）")}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <p className="text-[10px] leading-relaxed text-muted-foreground">
+        {value === "both"
+          ? t(
+              "Mentees may submit either a Google Meet or a Zoom link when booking.",
+              "學員預約時可擇一提供 Google Meet 或 Zoom 的有效連結。",
+            )
+          : t(
+              "Mentees will be required to provide a valid link for this platform when booking.",
+              "學員預約時會被要求提供此平台的有效連結。",
+            )}
+      </p>
+    </div>
+  )
+}
+
 export function StepIndicator({ current, total }: { current: number; total: number }) {
   return (
     <div className="flex items-center gap-2">
@@ -48,7 +93,7 @@ export function ListingModeCheckboxes(props: {
   wantCareer: boolean
   onStudyChange: (v: boolean) => void
   onCareerChange: (v: boolean) => void
-  /** New onboarding must pick at least Study or Career on this step. */
+  /** Show required asterisk — at least one of Study / Career must be selected to save. */
   selectionRequired?: boolean
   t: (en: string, zh: string) => string
 }) {
@@ -59,9 +104,18 @@ export function ListingModeCheckboxes(props: {
   return (
     <div className="space-y-3 rounded-md border border-border bg-secondary/20 p-3">
       <Label className="text-sm font-medium text-foreground">
-        {t("I want to offer (check all that apply)", "我要提供（可複選）")}
+        {t(
+          "Services you’re open to offering (pick at least one; you can choose both)",
+          "願意提供的服務（至少選一項；可複選升學與求職）",
+        )}
         {selectionRequired ? <RequiredStar /> : null}
       </Label>
+      <p className="text-xs text-muted-foreground leading-relaxed">
+        {t(
+          "Unchecked means you are not offering that track on Discover.",
+          "未勾選表示不提供該類諮詢／不在 Discover 上架該項目。",
+        )}
+      </p>
       <div className="space-y-2.5">
         <div className="flex items-center gap-2.5">
           <Checkbox
@@ -376,14 +430,12 @@ export function OptionalProfileExtras(props: {
   identityDetails: string
   credentialSchools: string
   credentialCompanies: string
-  preferredMeetingPlatform: "google_meet" | "zoom"
   onPatch: (
     patch: Partial<{
       identityCitizen: boolean
       identityDetails: string
       credentialSchools: string
       credentialCompanies: string
-      preferredMeetingPlatform: "google_meet" | "zoom"
     }>
   ) => void
   t: (en: string, zh: string) => string
@@ -395,7 +447,6 @@ export function OptionalProfileExtras(props: {
     identityDetails,
     credentialSchools,
     credentialCompanies,
-    preferredMeetingPlatform,
     onPatch,
     t,
   } = props
@@ -485,38 +536,6 @@ export function OptionalProfileExtras(props: {
           />
         </div>
       )}
-
-      <div className="space-y-1.5">
-        <Label className="text-xs text-muted-foreground">
-          {t("Preferred meeting platform", "偏好會議平台")}
-          <RequiredStar />
-        </Label>
-        <Select
-          value={preferredMeetingPlatform}
-          onValueChange={(value) =>
-            onPatch({
-              preferredMeetingPlatform:
-                value === "zoom" ? "zoom" : "google_meet",
-            })
-          }
-        >
-          <SelectTrigger className="border-border w-full min-w-0">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="google_meet">
-              {t("Google Meet", "Google Meet")}
-            </SelectItem>
-            <SelectItem value="zoom">{t("Zoom", "Zoom")}</SelectItem>
-          </SelectContent>
-        </Select>
-        <p className="text-[10px] leading-relaxed text-muted-foreground">
-          {t(
-            "Mentees will be required to provide a valid link for this platform when booking.",
-            "學員預約時會被要求提供此平台的有效連結。",
-          )}
-        </p>
-      </div>
     </div>
   )
 }

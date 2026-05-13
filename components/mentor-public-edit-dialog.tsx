@@ -59,9 +59,6 @@ export function MentorProfileEditDialog({
   const [tagsInput, setTagsInput] = useState("")
   const [industry, setIndustry] = useState(INDUSTRIES[0])
   const [langs, setLangs] = useState<string[]>([])
-  const [preferredMeetingPlatform, setPreferredMeetingPlatform] = useState<
-    "google_meet" | "zoom"
-  >("google_meet")
 
   useEffect(() => {
     if (!open) return
@@ -79,9 +76,6 @@ export function MentorProfileEditDialog({
     setIndustry(ind && ind.length > 0 ? ind : INDUSTRIES[0])
     const known = mentor.languages.filter((l) => LANGUAGES.includes(l))
     setLangs(known)
-    setPreferredMeetingPlatform(
-      mentor.preferredMeetingPlatform === "zoom" ? "zoom" : "google_meet"
-    )
   }, [open, mentor])
 
   const industryOptions = useMemo(() => {
@@ -122,7 +116,7 @@ export function MentorProfileEditDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-        <DialogHeader className="shrink-0 border-b border-border/60 px-6 pt-6 pb-4">
+        <DialogHeader className="shrink-0 border-b border-border/60 pl-6 pr-14 pt-6 pb-4">
           <DialogTitle className="sr-only">{t("Edit profile", "編輯個人資料")}</DialogTitle>
           <StepIndicator current={wizardStep} total={3} />
           <p className="mt-4 text-lg font-medium text-foreground">{headerTitle}</p>
@@ -206,27 +200,6 @@ export function MentorProfileEditDialog({
                     ))}
                   </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label>{t("Preferred meeting platform", "偏好會議平台")}</Label>
-                  <Select
-                    value={preferredMeetingPlatform}
-                    onValueChange={(value) =>
-                      setPreferredMeetingPlatform(
-                        value === "zoom" ? "zoom" : "google_meet"
-                      )
-                    }
-                  >
-                    <SelectTrigger className="w-full border-border text-sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="google_meet">
-                        {t("Google Meet", "Google Meet")}
-                      </SelectItem>
-                      <SelectItem value="zoom">{t("Zoom", "Zoom")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
             </div>
             <DialogFooter className="shrink-0 gap-2 border-t border-border/60 px-6 py-4 sm:gap-0">
@@ -262,12 +235,15 @@ export function MentorProfileEditDialog({
                 .filter((s) => s.length > 0),
               industry,
               languages: langs,
-              preferredMeetingPlatform,
             }}
             onSaved={async () => {
-              await onSaved()
               onOpenChange(false)
               setWizardStep(0)
+              try {
+                await onSaved()
+              } catch {
+                // Keep dialog closed; parent will surface fetch errors if needed.
+              }
             }}
           />
         )}
