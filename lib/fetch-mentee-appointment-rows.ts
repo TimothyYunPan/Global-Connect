@@ -13,13 +13,29 @@ export async function fetchMenteeAppointmentRawRows(
   let listFirst = await supabase
     .from('appointments')
     .select(
-      'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,mentor_profiles(mentor_focus,timezone)',
+      'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,pre_session_note_mentor,pre_session_note_mentor_at,pre_session_note_mentee,pre_session_note_mentee_at,mentor_profiles(mentor_focus,timezone)',
     )
     .eq('mentee_journey_id', menteeJourneyId)
     .order('date', { ascending: true });
   console.log(JSON.stringify(listFirst));
   let rawRows: unknown = listFirst.data;
   let error = listFirst.error;
+
+  if (
+    error &&
+    (isSupabaseMissingColumn(error, 'pre_session_note_mentor') ||
+      isSupabaseMissingColumn(error, 'pre_session_note_mentee'))
+  ) {
+    const noPreSession = await supabase
+      .from('appointments')
+      .select(
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,mentor_profiles(mentor_focus,timezone)',
+      )
+      .eq('mentee_journey_id', menteeJourneyId)
+      .order('date', { ascending: true });
+    rawRows = noPreSession.data;
+    error = noPreSession.error;
+  }
 
   if (
     error &&

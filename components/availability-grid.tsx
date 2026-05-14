@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useEffect, useMemo } from "react"
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import type { MentorFocus } from "@/lib/data"
@@ -56,9 +56,9 @@ import {
   dateIsoToGridDayName,
   isSlotOccupiedByDate,
   isSlotStartInFuture,
-  mentorSlotIndicesForViewerLocalHour,
   nextFourteenScheduleColumns,
   slotStartInstantUtc,
+  translateWallClockSlotToTimezone,
 } from "@/lib/mentor-availability-slot"
 import { normalizeAvailabilityFromApi } from "@/lib/mentor-availability-grid"
 import { formatIanaTimezoneLabel, getViewerIanaTimezone } from "@/lib/timezone-display"
@@ -129,7 +129,7 @@ function shortDateLabel(dateIso: string): string {
 function meetingLinkHintWhen(
   dateIso: string,
   slotIndex: number,
-  mentorTz: string,
+  slotWallClockTz: string,
   includeTimezoneLabel: boolean,
   viewerTz: string,
 ): { en: string; zh: string } {
@@ -140,7 +140,7 @@ function meetingLinkHintWhen(
   const enDateTime =
     m != null ? `${Number(m[2])}/${Number(m[3])}/${m[1]} at ${timeLabel}` : `${dateIso} at ${timeLabel}`
   if (!includeTimezoneLabel) {
-    const inst = slotStartInstantUtc(dateIso, slotIndex, mentorTz)
+    const inst = slotStartInstantUtc(dateIso, slotIndex, slotWallClockTz)
     const en = inst.toLocaleString("en-US", {
       timeZone: viewerTz,
       weekday: "short",
@@ -159,9 +159,9 @@ function meetingLinkHintWhen(
     })
     return { en, zh }
   }
-  const wd = dateIsoToGridDayName(dateIso, mentorTz)
-  const tzLabelEn = formatIanaTimezoneLabel(mentorTz, "en")
-  const tzLabelZh = formatIanaTimezoneLabel(mentorTz, "zh")
+  const wd = dateIsoToGridDayName(dateIso, slotWallClockTz)
+  const tzLabelEn = formatIanaTimezoneLabel(slotWallClockTz, "en")
+  const tzLabelZh = formatIanaTimezoneLabel(slotWallClockTz, "zh")
   return {
     en: `${enDateTime} (${wd} · ${tzLabelEn})`,
     zh: `${zhDateTime}（${DAYS_ZH_MAP[wd]} · ${tzLabelZh}）`,
@@ -202,35 +202,35 @@ export function AvailabilityGrid({
   const showBookingCredPreview =
     mode === "book" &&
     (identityLines.length > 0 || schoolLines.length > 0 || companyLines.length > 0)
-  const tzResolved = mentorTimezone.trim() !== "" ? mentorTimezone.trim() : "UTC"
   const viewerIanaTz = getViewerIanaTimezone()
-  const listingTzLabel = formatIanaTimezoneLabel(tzResolved, locale)
+  /** Interprets stored availability rows / booking API (`calendarDate` + slot index). */
+  const listingTz = mentorTimezone.trim() !== "" ? mentorTimezone.trim() : viewerIanaTz
+  /** Rolling columns + row labels: mentors edit in listing zone; mentees always see device-local wall clock. */
+  const columnTz = mode === "edit" ? listingTz : viewerIanaTz
+  const scheduleUsesLocalDevice = mode !== "edit"
+
+  const listingTzLabel = formatIanaTimezoneLabel(listingTz, locale)
   const viewerTzLabel = formatIanaTimezoneLabel(viewerIanaTz, locale)
-  const listingDiffersFromViewer = viewerIanaTz !== tzResolved
 
   const bookingBlocked = mode === "book" && blockSelfBooking
   const listingPausedForBook =
     mode === "book" && listingAcceptsBookings === false
   const menteeBookActionsDisabled = bookingBlocked || listingPausedForBook
-  /**
-   * `book` and `edit` now both use listing timezone labels so mentor/mentee grids match.
-   * Keep device-local labels only for passive `view` mode.
-   */
-  const hideTimezoneCopy = mode === "view"
 
   /** Null until mount — avoids SSR vs browser clock skew breaking `disabled` / grid columns on hydrate. */
   const [clockMs, setClockMs] = useState<number | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     setClockMs(Date.now())
-    const id = window.setInterval(() => setClockMs(Date.now()), 60_000)
+    const id = window.setInterval(() => setClockMs(Date.now()), 15_000)
     return () => window.clearInterval(id)
   }, [])
 
-  const viewerNow = clockMs === null ? new Date(0) : new Date(clockMs)
+  /** Anchor for rolling 14-day keys + normalization (ticks with clockMs). */
+  const gridAnchorNow = useMemo(() => new Date(clockMs ?? Date.now()), [clockMs])
 
   const scheduleColumns = useMemo(
-    () => nextFourteenScheduleColumns(tzResolved, viewerNow),
-    [tzResolved, viewerNow],
+    () => nextFourteenScheduleColumns(columnTz, gridAnchorNow),
+    [columnTz, gridAnchorNow],
   )
 
   const weekPageCount = Math.max(1, Math.ceil(scheduleColumns.length / DAYS_PER_WEEK_PAGE))
@@ -251,40 +251,47 @@ export function AvailabilityGrid({
 
   const visibleWeekRangeLabel = useMemo(() => {
     if (!visibleColumns.length) return ""
-    if (hideTimezoneCopy) {
+    if (scheduleUsesLocalDevice) {
       if (clockMs === null) return ""
-      const startAnchor = slotStartInstantUtc(visibleColumns[0].dateIso, 12, tzResolved)
+      const startAnchor = slotStartInstantUtc(visibleColumns[0].dateIso, 12, columnTz)
       const endAnchor = slotStartInstantUtc(
         visibleColumns[visibleColumns.length - 1].dateIso,
         12,
-        tzResolved,
+        columnTz,
       )
       return `${formatInTimeZone(startAnchor, viewerIanaTz, "MM/dd")} – ${formatInTimeZone(endAnchor, viewerIanaTz, "MM/dd")}`
     }
     const start = visibleColumns[0].dateIso
     const end = visibleColumns[visibleColumns.length - 1].dateIso
     return `${shortDateLabel(start)} – ${shortDateLabel(end)}`
-  }, [visibleColumns, hideTimezoneCopy, tzResolved, viewerIanaTz, clockMs])
+  }, [visibleColumns, scheduleUsesLocalDevice, columnTz, viewerIanaTz, clockMs])
 
   const normalizedAvailability = useMemo(
-    () => normalizeAvailabilityFromApi(availability, tzResolved, viewerNow),
-    [availability, tzResolved, viewerNow],
+    () => normalizeAvailabilityFromApi(availability, listingTz, gridAnchorNow),
+    [availability, listingTz, gridAnchorNow],
   )
 
-  const hasFutureBookableSlot = useMemo(() => {
-    // Until the browser clock is mounted, avoid flashing “no slots” based on epoch-based columns.
-    if (clockMs === null) return true
-    const now = viewerNow
-    for (const col of scheduleColumns) {
+  const slotEvalMs = clockMs ?? Date.now()
+  const slotEvaluationNow = new Date(slotEvalMs)
+
+  let hasFutureBookableSlot = true
+  if (clockMs !== null) {
+    hasFutureBookableSlot = false
+    const now = slotEvaluationNow
+    outer: for (const col of scheduleColumns) {
       for (let slotIndex = 0; slotIndex < TIME_SLOTS.length; slotIndex += 1) {
-        if (!normalizedAvailability[col.dateIso]?.[slotIndex]) continue
-        if (!isSlotStartInFuture(col.dateIso, slotIndex, tzResolved, now)) continue
-        if (isSlotOccupiedByDate(col.dateIso, slotIndex, bookedOccupancy)) continue
-        return true
+        const { dateIso: md, slotIndex: ms } =
+          mode === "edit"
+            ? { dateIso: col.dateIso, slotIndex }
+            : translateWallClockSlotToTimezone(col.dateIso, slotIndex, columnTz, listingTz)
+        if (!normalizedAvailability[md]?.[ms]) continue
+        if (!isSlotStartInFuture(col.dateIso, slotIndex, columnTz, now)) continue
+        if (isSlotOccupiedByDate(md, ms, bookedOccupancy)) continue
+        hasFutureBookableSlot = true
+        break outer
       }
     }
-    return false
-  }, [clockMs, scheduleColumns, normalizedAvailability, tzResolved, bookedOccupancy, viewerNow])
+  }
 
   const [availabilityRequestSubmitting, setAvailabilityRequestSubmitting] = useState(false)
   const [availabilityRequestSentLocal, setAvailabilityRequestSentLocal] = useState(false)
@@ -324,14 +331,18 @@ export function AvailabilityGrid({
 
   const handleSlotClick = (col: ScheduleColumn, slotIndex: number) => {
     const now = new Date()
-    const isPast = !isSlotStartInFuture(col.dateIso, slotIndex, tzResolved, now)
+    const mentorCell =
+      mode === "edit"
+        ? { dateIso: col.dateIso, slotIndex }
+        : translateWallClockSlotToTimezone(col.dateIso, slotIndex, columnTz, listingTz)
+    const isPast = !isSlotStartInFuture(col.dateIso, slotIndex, columnTz, now)
     if (isPast) {
       if (mode === "book") {
         toast.error(t("Only future times can be booked.", "只能預約未來的時間。"))
       }
       return
     }
-    if (isSlotOccupiedByDate(col.dateIso, slotIndex, bookedOccupancy)) {
+    if (isSlotOccupiedByDate(mentorCell.dateIso, mentorCell.slotIndex, bookedOccupancy)) {
       if (mode === "book") {
         toast.error(t("This slot is already booked.", "此時段已被預約。"))
       }
@@ -342,7 +353,7 @@ export function AvailabilityGrid({
       return
     }
     if (mode === "book" && (blockSelfBooking || listingAcceptsBookings === false)) return
-    if (!normalizedAvailability[col.dateIso]?.[slotIndex]) return
+    if (!normalizedAvailability[mentorCell.dateIso]?.[mentorCell.slotIndex]) return
     if (mode !== "book") return
     if (!authLoading && !authUser) {
       setLoginPromptOpen(true)
@@ -397,13 +408,19 @@ export function AvailabilityGrid({
 
     setBookingSubmitting(true)
     try {
+      const bookMapped = translateWallClockSlotToTimezone(
+        selectedSlot.dateIso,
+        selectedSlot.slot,
+        columnTz,
+        listingTz,
+      )
       const res = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mentorProfileId,
-          calendarDate: selectedSlot.dateIso,
-          slotIndex: selectedSlot.slot,
+          calendarDate: bookMapped.dateIso,
+          slotIndex: bookMapped.slotIndex,
           message: message.trim(),
           meetingLink: meetingLink.trim(),
           bookingStage,
@@ -520,8 +537,8 @@ export function AvailabilityGrid({
     !hasFutureBookableSlot
   const showScheduleTable =
     mode === "edit" || bookingBlocked || listingPausedForBook || hasFutureBookableSlot
-  /** Mentee booking UI: wait for browser clock so labels use real device TZ (SSR defaults differ). */
-  const viewerLocalGridReady = !hideTimezoneCopy || clockMs !== null
+  /** Mentee schedule waits for mount so device TZ + “past” match the browser. */
+  const viewerLocalGridReady = mode === "edit" || clockMs !== null
 
   return (
     <div>
@@ -546,25 +563,17 @@ export function AvailabilityGrid({
           <div className="flex items-center gap-2">
             <Clock className="h-3.5 w-3.5" />
             <span>
-              {hideTimezoneCopy
+              {mode === "edit"
                 ? t(
-                  `Next 14 days · the grid rows are your local hours (00:00–23:00). Colored cells show when this mentor is available in your time — use Previous / Next to switch weeks.`,
-                  `未來兩週 · 橫列為你的裝置本地 00:00–23:00；有顏色的格子代表該時段在本地時間可預約。請用上一週／下一週切換。`,
+                  `Next 14 days · rows are 00:00–23:00 in your listing timezone (${listingTzLabel}). Colored cells are open; use Previous / Next for weeks.`,
+                  `未來兩週 · 橫列為你上架設定的時區（${listingTzLabel}）之 00:00–23:00；有顏色為開放時段。請用上一週／下一週切換。`,
                 )
                 : t(
-                  `Next 14 days · slot labels use this listing’s timezone (${listingTzLabel}). Use Previous / Next to switch weeks.`,
-                  `未來兩週 · 格子時間以上架設定的時區為準（${listingTzLabel}）· 用上一週／下一週切換。`,
+                  `Next 14 days · rows are 00:00–23:00 in your device timezone (${viewerTzLabel}). Colored cells are bookable; use Previous / Next for weeks.`,
+                  `未來兩週 · 橫列為你裝置時區的 00:00–23:00（${viewerTzLabel}）；有顏色為可預約時段。請用上一週／下一週切換。`,
                 )}
             </span>
           </div>
-          {!hideTimezoneCopy && listingDiffersFromViewer ? (
-            <p className="pl-6 text-[11px] opacity-90 leading-snug">
-              {t(
-                `Your device timezone is ${viewerTzLabel}. If this listing should match where you live now, update the timezone on your mentor profile.`,
-                `您裝置目前為 ${viewerTzLabel}。若你人在其他地區，請到導師資料將「時區」改成所在地（例如 Asia/Taipei），格子才會與你的生活時間一致。`,
-              )}
-            </p>
-          ) : null}
           <p className="pl-6 text-[11px] opacity-90">
             {t(
               "Only upcoming slots within this window can be booked.",
@@ -574,8 +583,8 @@ export function AvailabilityGrid({
           {mode === "book" ? (
             <p className="pl-6 text-[11px] font-medium text-foreground/85 leading-snug">
               {t(
-                "Pick the highlighted cell for the exact calendar day and hour in this listing’s timezone, then paste a meeting link for that same time window.",
-                "請點選「上架時區」中你要的當天、該時段格子，並提供對應該時段的會議連結（與格子一致）。",
+                "Pick the highlighted cell for the local day and hour on your device, then paste a meeting link for that same moment.",
+                "請點選你裝置當地日曆與小時的格子，並提供同一個時間點的會議連結。",
               )}
             </p>
           ) : null}
@@ -629,7 +638,7 @@ export function AvailabilityGrid({
         </div>
       )}
 
-      {showScheduleTable && !viewerLocalGridReady && hideTimezoneCopy ? (
+      {showScheduleTable && !viewerLocalGridReady && scheduleUsesLocalDevice ? (
         <p className="mb-4 text-xs text-muted-foreground">
           {t("Loading schedule…", "載入時段…")}
         </p>
@@ -640,10 +649,11 @@ export function AvailabilityGrid({
           {/* Week pager + matrix + legend — no outer card frame */}
           <div
             className="space-y-0"
-            data-book-ui={hideTimezoneCopy ? "viewer-local" : "mentor-local"}
+            data-book-ui="device-wall-clock"
             data-grid-mode={mode}
             data-viewer-tz={viewerIanaTz}
-            data-mentor-tz={tzResolved}
+            data-listing-tz={listingTz}
+            data-column-tz={columnTz}
           >
             <div className="mb-3 flex items-center justify-between gap-3 px-0.5 py-1 sm:px-1">
               <Button
@@ -698,11 +708,11 @@ export function AvailabilityGrid({
                   >
                     <div className="min-h-10 bg-muted/40" aria-hidden />
                     {visibleColumns.map((col) => {
-                      const anchor = slotStartInstantUtc(col.dateIso, 12, tzResolved)
-                      const dateLine = hideTimezoneCopy
+                      const anchor = slotStartInstantUtc(col.dateIso, 12, columnTz)
+                      const dateLine = scheduleUsesLocalDevice
                         ? formatInTimeZone(anchor, viewerIanaTz, "MM/dd")
                         : shortDateLabel(col.dateIso)
-                      const dowLabel = hideTimezoneCopy
+                      const dowLabel = scheduleUsesLocalDevice
                         ? anchor.toLocaleString(locale === "zh" ? "zh-TW" : "en-US", {
                           weekday: "short",
                           timeZone: viewerIanaTz,
@@ -726,7 +736,6 @@ export function AvailabilityGrid({
 
                   {/* Time rows */}
                   {TIME_SLOTS.flatMap((time, rowIdx) => {
-                    const useViewerLocalHours = mode !== "edit"
                     const rowLabel = time
                     const sectionLabel =
                       rowIdx === 0 ? t("Night", "深夜")
@@ -746,7 +755,7 @@ export function AvailabilityGrid({
                           <span className="text-[10px] font-semibold tracking-wide text-foreground">
                             {sectionLabel}
                           </span>
-                        </div>
+                        </div>,
                       )
                     }
                     rows.push(
@@ -761,118 +770,95 @@ export function AvailabilityGrid({
                           {rowLabel}
                         </div>
                         {visibleColumns.map((col) => {
-                          const now = viewerNow
-
-                          if (!useViewerLocalHours) {
-                            const slotIndex = rowIdx
-                            const isPast = !isSlotStartInFuture(col.dateIso, slotIndex, tzResolved, now)
-                            const isAvailable = normalizedAvailability[col.dateIso]?.[slotIndex] ?? false
-                            const isBooked = isSlotOccupiedByDate(col.dateIso, slotIndex, bookedOccupancy)
-                            const editDisabled = isBooked || isPast
-                            return (
-                              <button
-                                key={`${col.dateIso}-${slotIndex}-m`}
-                                type="button"
-                                onClick={() => handleSlotClick(col, slotIndex)}
-                                disabled={editDisabled}
-                                className={cn(
-                                  "min-h-8 w-full rounded-none border-0 text-[10px] font-medium transition-colors focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]",
-                                  isPast
-                                    ? "bg-muted/50 text-muted-foreground/45 cursor-not-allowed line-through decoration-muted-foreground/40"
-                                    : isBooked
-                                      ? "border border-dashed border-foreground/30 bg-foreground/12 text-foreground cursor-not-allowed"
-                                      : isAvailable
-                                        ? "bg-foreground/[0.18] text-foreground hover:bg-foreground/[0.24]"
-                                        : "bg-background text-muted-foreground/35 hover:bg-muted/40",
-                                )}
-                              >
-                                {isPast ? "—" : isBooked ? t("Booked", "已約") : ""}
-                              </button>
-                            )
-                          }
-
-                          const matching = mentorSlotIndicesForViewerLocalHour(
+                          const slotIndex = rowIdx
+                          const mentorCell =
+                            mode === "edit"
+                              ? { dateIso: col.dateIso, slotIndex }
+                              : translateWallClockSlotToTimezone(
+                                col.dateIso,
+                                slotIndex,
+                                columnTz,
+                                listingTz,
+                              )
+                          const isPast = !isSlotStartInFuture(
                             col.dateIso,
-                            rowIdx,
-                            tzResolved,
-                            viewerIanaTz,
+                            slotIndex,
+                            columnTz,
+                            slotEvaluationNow,
                           )
-                          const isBooked = matching.some((s) =>
-                            isSlotOccupiedByDate(col.dateIso, s, bookedOccupancy),
+                          const isAvailable =
+                            normalizedAvailability[mentorCell.dateIso]?.[mentorCell.slotIndex] ??
+                            false
+                          const isBooked = isSlotOccupiedByDate(
+                            mentorCell.dateIso,
+                            mentorCell.slotIndex,
+                            bookedOccupancy,
                           )
-                          const opened = matching.filter(
-                            (s) => normalizedAvailability[col.dateIso]?.[s],
-                          )
-                          const viewerCellStart = slotStartInstantUtc(
-                            col.dateIso,
-                            rowIdx,
-                            viewerIanaTz,
-                          )
-                          const futureOpen = opened
-                            .filter((s) => isSlotStartInFuture(col.dateIso, s, tzResolved, now))
-                            .sort((a, b) => a - b)
-                          const slotForBook = futureOpen[0]
-                          const isAvailable = slotForBook !== undefined && !isBooked
-                          const isPast = !isBooked && viewerCellStart.getTime() <= now.getTime()
                           const isSelected =
+                            mode === "book" &&
                             selectedSlot?.dateIso === col.dateIso &&
-                            matching.includes(selectedSlot?.slot ?? -1)
+                            selectedSlot?.slot === slotIndex
 
-                          const titleSlot =
-                            slotForBook ?? opened[0] ?? matching[0]
-                          const localSlotTitle =
-                            titleSlot !== undefined
+                          const editDisabled = isBooked || isPast
+                          const bookDisabled =
+                            menteeBookActionsDisabled || !isAvailable || isBooked || isPast
+                          const disabled =
+                            mode === "edit"
+                              ? editDisabled
+                              : mode === "book"
+                                ? bookDisabled
+                                : true
+
+                          const bookTitle =
+                            mode === "book"
                               ? formatInTimeZone(
-                                slotStartInstantUtc(col.dateIso, titleSlot, tzResolved),
+                                slotStartInstantUtc(col.dateIso, slotIndex, columnTz),
                                 viewerIanaTz,
                                 "yyyy-MM-dd HH:mm",
                               )
                               : undefined
 
-                          const bookDisabled =
-                            menteeBookActionsDisabled ||
-                            !isAvailable ||
-                            isBooked ||
-                            isPast ||
-                            slotForBook === undefined
-
                           return (
                             <button
-                              key={`${col.dateIso}-${rowIdx}-v`}
+                              key={`${col.dateIso}-${slotIndex}`}
                               type="button"
-                              title={localSlotTitle}
-                              onClick={() => {
-                                if (slotForBook !== undefined) handleSlotClick(col, slotForBook)
-                              }}
-                              disabled={mode === "book" ? bookDisabled : false}
+                              title={bookTitle}
+                              onClick={() => handleSlotClick(col, slotIndex)}
+                              disabled={disabled}
                               className={cn(
                                 "min-h-8 w-full rounded-none border-0 text-[10px] font-medium transition-colors focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]",
-                                isPast
-                                  ? "bg-muted/50 text-muted-foreground/45 cursor-not-allowed line-through decoration-muted-foreground/40"
-                                  : isBooked
-                                    ? "border border-dashed border-foreground/30 bg-foreground/12 text-foreground cursor-not-allowed"
-                                    : menteeBookActionsDisabled
+                                isBooked
+                                  ? "border border-dashed border-foreground/30 bg-foreground/12 text-foreground cursor-not-allowed"
+                                  : isPast
+                                    ? "bg-muted/50 text-muted-foreground/45 cursor-not-allowed line-through decoration-muted-foreground/40"
+                                    : mode === "book" && menteeBookActionsDisabled
                                       ? isAvailable
                                         ? "bg-muted text-muted-foreground/50 cursor-not-allowed"
                                         : "bg-background text-muted-foreground/25 cursor-not-allowed"
-                                      : isAvailable
-                                        ? isSelected
-                                          ? "bg-foreground text-background ring-1 ring-inset ring-foreground/20"
-                                          : "bg-foreground/14 text-foreground/90 hover:bg-foreground/22 cursor-pointer"
-                                        : "bg-background text-muted-foreground/25 cursor-default",
+                                      : mode === "edit"
+                                        ? isAvailable
+                                          ? "bg-foreground/[0.18] text-foreground hover:bg-foreground/[0.24]"
+                                          : "bg-background text-muted-foreground/35 hover:bg-muted/40"
+                                        : isAvailable
+                                          ? isSelected
+                                            ? "bg-foreground text-background ring-1 ring-inset ring-foreground/20"
+                                            : "bg-foreground/14 text-foreground/90 hover:bg-foreground/22 cursor-pointer"
+                                          : "bg-background text-muted-foreground/25 cursor-default",
                               )}
                             >
-                              {isPast
-                                ? "—"
-                                : isBooked
-                                  ? t("Booked", "已約")
-                                  : isSelected
-                                    ? t("Pick", "選")
+                              {isBooked
+                                ? t("Booked", "已約")
+                                : isPast
+                                  ? "—"
+                                  : mode === "book"
+                                    ? isSelected
+                                      ? t("Pick", "選")
+                                      : ""
                                     : ""}
                             </button>
                           )
                         })}
-                      </div>
+                      </div>,
                     )
                     return rows
                   })}
@@ -951,38 +937,30 @@ export function AvailabilityGrid({
                 <DialogDescription className="text-sm">
                   {selectedSlot &&
                     (() => {
-                      if (hideTimezoneCopy) {
-                        const inst = slotStartInstantUtc(
-                          selectedSlot.dateIso,
-                          selectedSlot.slot,
-                          tzResolved,
-                        )
-                        const en = inst.toLocaleString("en-US", {
-                          timeZone: viewerIanaTz,
-                          weekday: "long",
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })
-                        const zh = inst.toLocaleString("zh-TW", {
-                          timeZone: viewerIanaTz,
-                          weekday: "long",
-                          month: "numeric",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })
-                        return t(
-                          `With ${mentorName} on ${en} (your local time).`,
-                          `與 ${mentorName} 預約：${zh}（你的裝置時間）。`,
-                        )
-                      }
-                      const wd = dateIsoToGridDayName(selectedSlot.dateIso, tzResolved)
-                      const datePart = shortDateLabel(selectedSlot.dateIso)
+                      const inst = slotStartInstantUtc(
+                        selectedSlot.dateIso,
+                        selectedSlot.slot,
+                        columnTz,
+                      )
+                      const en = inst.toLocaleString("en-US", {
+                        timeZone: viewerIanaTz,
+                        weekday: "long",
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
+                      const zh = inst.toLocaleString("zh-TW", {
+                        timeZone: viewerIanaTz,
+                        weekday: "long",
+                        month: "numeric",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
                       return t(
-                        `With ${mentorName} on ${selectedSlot.dateIso} (${wd}) at ${TIME_SLOTS[selectedSlot.slot]} · ${tzResolved}`,
-                        `與 ${mentorName} 預約 ${datePart}（${DAYS_ZH_MAP[wd]}）${TIME_SLOTS[selectedSlot.slot]} · ${tzResolved}`,
+                        `With ${mentorName} on ${en} (your local time).`,
+                        `與 ${mentorName} 預約：${zh}（你的裝置時間）。`,
                       )
                     })()}
                 </DialogDescription>
@@ -1121,14 +1099,14 @@ export function AvailabilityGrid({
                         const when = meetingLinkHintWhen(
                           selectedSlot.dateIso,
                           selectedSlot.slot,
-                          tzResolved,
-                          !hideTimezoneCopy,
+                          columnTz,
+                          false,
                           viewerIanaTz,
                         )
                         if (preferredPlatformResolved === "both") {
                           return t(
                             `This mentor accepts Google Meet or Zoom. Paste one valid link for the session time you selected — same window as ${when.en}.`,
-                            `這位導師接受 Google Meet 或 Zoom；請貼上與「${when.zh}」同一時段的有效連結（以上架時區為準，與你選的格子一致）。`,
+                            `這位導師接受 Google Meet 或 Zoom；請貼上與「${when.zh}」同一時段的有效連結（與你選的裝置當地時間一致）。`,
                           )
                         }
                         const plat =
@@ -1140,8 +1118,8 @@ export function AvailabilityGrid({
                       })()
                       : preferredPlatformResolved === "both"
                         ? t(
-                          "This mentor accepts Google Meet or Zoom. Share one valid link for the slot you book (listing timezone above).",
-                          "這位導師接受 Google Meet 或 Zoom；請提供與預約時段一致的有效連結（時區以上架設定為準）。",
+                          "This mentor accepts Google Meet or Zoom. Share one valid link for the slot you book (your device time above).",
+                          "這位導師接受 Google Meet 或 Zoom；請提供與你選的裝置當地時段一致的有效連結。",
                         )
                         : (() => {
                           const plat =

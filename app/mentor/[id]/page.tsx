@@ -224,8 +224,8 @@ function MentorProfileContent({ id }: { id: string }) {
         );
         toast.success(
           t(
-            'Timezone updated. Your open slots were refreshed for the new zone.',
-            '時區已更新，開放時段已依新時區重新載入。',
+            'Listing timezone updated. Open hours keep the same real-world times, shown in your new zone.',
+            '上架時區已更新；開放時段已換算為同一實際時間，並以新時區顯示。',
           ),
         );
       } catch (e) {
@@ -692,9 +692,9 @@ function MentorProfileContent({ id }: { id: string }) {
                     '每格一小時（以上架時區為準）。較深色為開放可預約，點擊切換；已預約格鎖定。',
                   )
                 : t(
-                    'Each square is one hour in your device time. Tap a darker square to book.',
-                    '每格為你裝置本地的一小時；點較深色格即可預約。',
-                  )}
+                  'Each square is one hour in this listing’s timezone. Tap a darker square to book.',
+                  '每格為「上架時區」的一小時；點較深色格即可預約。',
+                )}
             </p>
             {canEditAsMentor ? (
               <div className="space-y-4">

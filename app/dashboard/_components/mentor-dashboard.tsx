@@ -55,6 +55,7 @@ export function MentorDashboard({
   appointments,
   onMentorBookingCancelled,
   onSessionCompleted,
+  onAppointmentsRefresh,
   userName,
 }: {
   appointments: Appointment[]
@@ -64,6 +65,7 @@ export function MentorDashboard({
     thankYouNote?: string,
     meta?: { outcome?: "no_show"; role: "mentee" | "mentor" },
   ) => void
+  onAppointmentsRefresh?: () => void | Promise<void>
   userName: string
 }) {
   const { t } = useI18n()
@@ -249,6 +251,7 @@ export function MentorDashboard({
           error?: string
           timezone?: string
           availability?: Record<string, boolean[]>
+          availabilityAnchorMs?: number
         }
         if (!patchRes.ok) {
           throw new Error(data.error || "Failed to update timezone.")
@@ -258,10 +261,15 @@ export function MentorDashboard({
             ? data.timezone.trim()
             : trimmed
         setListingTimezone(mergedTz)
+        const anchorMs =
+          typeof data.availabilityAnchorMs === "number" && Number.isFinite(data.availabilityAnchorMs)
+            ? data.availabilityAnchorMs
+            : Date.now()
+        const anchorDate = new Date(anchorMs)
         const normalized =
           data.availability && typeof data.availability === "object"
-            ? normalizeAvailabilityFromApi(data.availability, mergedTz)
-            : createEmptyRollingDateAvailability(mergedTz)
+            ? normalizeAvailabilityFromApi(data.availability, mergedTz, anchorDate)
+            : createEmptyRollingDateAvailability(mergedTz, anchorDate)
         setAvailability(normalized)
         availabilityBaselineRef.current = JSON.parse(JSON.stringify(normalized)) as Record<
           string,
@@ -270,8 +278,8 @@ export function MentorDashboard({
         setAvailabilityDirty(false)
         toast.success(
           t(
-            "Timezone updated. Your open slots were refreshed for the new zone.",
-            "時區已更新，開放時段已依新時區重新載入。",
+            "Listing timezone updated. Open hours keep the same real-world times, shown in your new zone.",
+            "上架時區已更新；開放時段已換算為同一實際時間，並以新時區顯示。",
           ),
         )
       } catch (e) {
@@ -346,6 +354,7 @@ export function MentorDashboard({
           a.inboxKind === "mentee_cancelled" ||
           a.inboxKind === "thank_you_received" ||
           a.inboxKind === "availability_request" ||
+          a.inboxKind === "mentee_pre_session_note" ||
           isMentorNewBookingInboxItem(a),
       ),
     [appointments],
@@ -579,6 +588,7 @@ export function MentorDashboard({
                   appointment={apt}
                   mentorCancelBooking={() => setCancelTargetId(apt.id)}
                   suppressConfirmedStatusBadge
+                  onAppointmentsRefresh={onAppointmentsRefresh}
                 />
               ))}
             </div>
@@ -608,6 +618,7 @@ export function MentorDashboard({
                         appointment={apt}
                         onViewed={unread ? () => markReadMentor([apt.id]) : undefined}
                         suppressConfirmedStatusBadge
+                        onAppointmentsRefresh={onAppointmentsRefresh}
                       />
                     </div>
                   </div>
@@ -618,8 +629,8 @@ export function MentorDashboard({
             <div className="py-16 text-center">
               <p className="text-sm text-muted-foreground">
                 {t(
-                  "No inbox items yet. Cancellations and thank-you notes from mentees appear here.",
-                  "目前沒有收件匣項目。學員的取消通知與感謝信將顯示於此。",
+                  "No inbox items yet. Cancellations, thank-you notes, and session-time messages from mentees appear here.",
+                  "目前沒有收件匣項目。學員的取消通知、感謝信與會議前後一次性訊息將顯示於此。",
                 )}
               </p>
             </div>

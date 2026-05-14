@@ -400,8 +400,8 @@ export function MentorPathwayEditPanel({
         )
         toast.success(
           t(
-            "Timezone updated. Your open slots were refreshed for the new zone.",
-            "時區已更新，開放時段已依新時區重新載入。",
+            "Listing timezone updated. Open hours keep the same real-world times, shown in your new zone.",
+            "上架時區已更新；開放時段已換算為同一實際時間，並以新時區顯示。",
           ),
         )
       } catch {

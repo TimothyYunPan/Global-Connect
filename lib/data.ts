@@ -347,6 +347,12 @@ export interface Appointment {
   devExpiresAt?: string | null
   /** Mentee-provided meeting URL for the session. */
   meetingLink?: string | null
+  /** One-shot note from mentor during the session window (see `isInSessionWindowMessagePeriod`). */
+  preSessionNoteMentor?: string | null
+  preSessionNoteMentorAt?: string | null
+  /** One-shot note from mentee during the session window. */
+  preSessionNoteMentee?: string | null
+  preSessionNoteMenteeAt?: string | null
   /** Inbox kind: synthetic row type for notification display. */
   inboxKind?:
     | "mentor_cancelled"
@@ -354,6 +360,8 @@ export interface Appointment {
     | "thank_you_received"
     | "pending_completion"
     | "availability_request"
+    | "mentee_pre_session_note"
+    | "mentor_pre_session_note"
 }
 
 export const appointments: Appointment[] = [

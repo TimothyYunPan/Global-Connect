@@ -98,8 +98,11 @@ export function nextCalendarDateForWeekday(dayName: string): string {
 /** YYYY-MM-DD strings for the next 14 days (rolling from “today” in `timeZone`). */
 export function nextFourteenDateStringsInTimezone(timeZone: string, now: Date = new Date()): string[] {
   const dates: string[] = []
-  for (let i = 0; i < 14; i++) {
-    dates.push(formatInTimeZone(addDays(now, i), timeZone, "yyyy-MM-dd"))
+  const todayIso = formatInTimeZone(now, timeZone, "yyyy-MM-dd")
+  /** Step calendar days in `timeZone` (noon anchor avoids DST midnight quirks). */
+  const anchorUtc = noonWallClockInTz(todayIso, timeZone)
+  for (let i = 0; i < 14; i += 1) {
+    dates.push(formatInTimeZone(addDays(anchorUtc, i), timeZone, "yyyy-MM-dd"))
   }
   return dates
 }
@@ -125,7 +128,7 @@ export function mentorSlotIndicesForViewerLocalHour(
   const out: number[] = []
   for (let s = 0; s < 24; s += 1) {
     const start = slotStartInstantUtc(dateIso, s, mentorTz)
-    const h = Number.parseInt(formatInTimeZone(start, viewerTz, "H"), 10)
+    const h = Number.parseInt(formatInTimeZone(start, viewerTz, "H", { locale: enUS }), 10)
     if (h === viewerLocalHour) out.push(s)
   }
   return out
@@ -138,6 +141,23 @@ export function slotStartInstantUtc(dateIso: string, slotIndex: number, timeZone
     throw new Error("Invalid slot index.")
   }
   return mentorWallClockToUtc(dateIso, hour, 0, timeZone)
+}
+
+/**
+ * Maps a calendar hour cell from one IANA zone’s wall clock to another, preserving the UTC instant.
+ * Used when mentees view the grid in device time while availability is stored in the listing timezone.
+ */
+export function translateWallClockSlotToTimezone(
+  dateIso: string,
+  slotIndex: number,
+  fromTz: string,
+  toTz: string,
+): { dateIso: string; slotIndex: number } {
+  const utc = slotStartInstantUtc(dateIso, slotIndex, fromTz)
+  return {
+    dateIso: formatInTimeZone(utc, toTz, "yyyy-MM-dd", { locale: enUS }),
+    slotIndex: Number.parseInt(formatInTimeZone(utc, toTz, "H", { locale: enUS }), 10),
+  }
 }
 
 /** True if the slot start is strictly after `now` (mentee may book). */

@@ -3,6 +3,7 @@ import DashboardClient from "./dashboard-client"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import type { Appointment, MentorFocus } from "@/lib/data"
 import { withMentorCancellationInbox } from "@/lib/mentor-cancel-inbox"
+import { withMentorPreSessionNoteInbox } from "@/lib/pre-session-note-inbox"
 import { fetchMenteeAppointmentRawRows } from "@/lib/fetch-mentee-appointment-rows"
 import { rowCancellationReason, rowCancelledByRaw } from "@/lib/appointment-row-fields"
 
@@ -58,6 +59,10 @@ export default async function DashboardPage() {
     thank_you_note?: string | null
     created_at?: string | null
     meeting_link?: string | null
+    pre_session_note_mentor?: string | null
+    pre_session_note_mentor_at?: string | null
+    pre_session_note_mentee?: string | null
+    pre_session_note_mentee_at?: string | null
     mentor_profiles: { mentor_focus: string | null; timezone?: string | null } | { mentor_focus: string | null; timezone?: string | null }[] | null
   }>).map((row) => {
     const nested = row.mentor_profiles
@@ -93,10 +98,16 @@ export default async function DashboardPage() {
       thankYouNote: row.thank_you_note ?? null,
       createdAt: row.created_at ?? null,
       meetingLink: row.meeting_link ?? null,
+      preSessionNoteMentor: row.pre_session_note_mentor ?? null,
+      preSessionNoteMentorAt: row.pre_session_note_mentor_at ?? null,
+      preSessionNoteMentee: row.pre_session_note_mentee ?? null,
+      preSessionNoteMenteeAt: row.pre_session_note_mentee_at ?? null,
     }
   })
 
-  const appointments = withMentorCancellationInbox(mappedRaw)
+  const appointments = withMentorPreSessionNoteInbox(
+    withMentorCancellationInbox(mappedRaw),
+  )
 
   const countByStatus = async (status: Appointment["status"]) => {
     if (!menteeProfile?.id) return 0

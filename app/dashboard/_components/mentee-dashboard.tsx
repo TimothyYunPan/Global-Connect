@@ -45,6 +45,7 @@ export function MenteeDashboard({
   appointments,
   onCancelWithReason,
   onSessionCompleted,
+  onAppointmentsRefresh,
   userName,
 }: {
   appointments: Appointment[]
@@ -54,6 +55,7 @@ export function MenteeDashboard({
     thankYouNote?: string,
     meta?: { outcome?: "no_show"; role: "mentee" | "mentor" },
   ) => void
+  onAppointmentsRefresh?: () => void | Promise<void>
   userName: string
 }) {
   const { t } = useI18n()
@@ -111,7 +113,10 @@ export function MenteeDashboard({
 
   const { isRead, markRead } = useNotificationRead()
   const inboxNotifications = useMemo(
-    () => appointments.filter((a) => a.inboxKind === "mentor_cancelled"),
+    () =>
+      appointments.filter(
+        (a) => a.inboxKind === "mentor_cancelled" || a.inboxKind === "mentor_pre_session_note",
+      ),
     [appointments],
   )
   const unreadNotifications = useMemo(
@@ -355,7 +360,9 @@ export function MenteeDashboard({
       ) : current.length > 0 ? (
         <div className="divide-y divide-border">
           {current.map((apt) => {
-            const unread = apt.inboxKind === "mentor_cancelled" && !isRead(apt.id)
+            const unread =
+              (apt.inboxKind === "mentor_cancelled" || apt.inboxKind === "mentor_pre_session_note") &&
+              !isRead(apt.id)
             return (
               <div key={apt.id} className={cn("relative", unread && "bg-secondary/30")}>
                 {unread && (
@@ -370,6 +377,7 @@ export function MenteeDashboard({
                     }}
                     onViewed={unread ? () => markRead([apt.id]) : undefined}
                     suppressConfirmedStatusBadge
+                    onAppointmentsRefresh={onAppointmentsRefresh}
                   />
                 </div>
               </div>
@@ -382,8 +390,8 @@ export function MenteeDashboard({
             {tab === "sent"
               ? t("No sent requests yet.", "尚無發送的請求。")
               : t(
-                  "No mentor notifications yet. When a mentor cancels a booking, a notice appears here.",
-                  "尚無導師通知。當導師取消預約時，會在此顯示一則通知。",
+                  "No mentor notifications yet. When a mentor cancels or sends a session-time message, it appears here.",
+                  "尚無導師通知。當導師取消預約或在會議前後傳一次性訊息時，會顯示於此。",
                 )}
           </p>
           {tab === "sent" ? (

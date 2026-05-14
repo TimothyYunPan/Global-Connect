@@ -25,6 +25,10 @@ import {
   withMenteeCancellationInbox,
   withThankYouInbox,
 } from '@/lib/mentor-cancel-inbox';
+import {
+  withMenteePreSessionNoteInbox,
+  withMentorPreSessionNoteInbox,
+} from '@/lib/pre-session-note-inbox';
 import { fetchMenteeAppointmentRawRows } from '@/lib/fetch-mentee-appointment-rows';
 import {
   rowCancellationReason,
@@ -32,9 +36,9 @@ import {
 } from '@/lib/appointment-row-fields';
 
 const APPOINTMENT_SELECT_WITH_STAGE =
-  'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,meeting_link';
+  'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,booking_stage,meeting_link,pre_session_note_mentor,pre_session_note_mentor_at,pre_session_note_mentee,pre_session_note_mentee_at';
 const APPOINTMENT_SELECT_LEGACY =
-  'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link';
+  'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,pre_session_note_mentor,pre_session_note_mentor_at,pre_session_note_mentee,pre_session_note_mentee_at';
 const APPOINTMENT_SELECT_LEGACY_NO_LINK =
   'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message';
 
@@ -520,7 +524,7 @@ export async function GET(request: Request) {
     let listFirst = await supabase
       .from('appointments')
       .select(
-        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,profiles(full_name,full_name_zh),mentor_profiles(mentor_focus,timezone)',
+        'id,mentor_profile_id,mentor_display_name,mentor_display_name_zh,date,time_slot,status,type,message,meeting_link,booking_stage,cancellation_reason,cancelled_by,completed_by,thank_you_note,created_at,pre_session_note_mentor,pre_session_note_mentor_at,pre_session_note_mentee,pre_session_note_mentee_at,profiles(full_name,full_name_zh),mentor_profiles(mentor_focus,timezone)',
       )
       .in('mentor_profile_id', mentorIds)
       .order('date', { ascending: true });
@@ -565,6 +569,10 @@ export async function GET(request: Request) {
       type: Appointment['type'];
       message: string | null;
       meeting_link?: string | null;
+      pre_session_note_mentor?: string | null;
+      pre_session_note_mentor_at?: string | null;
+      pre_session_note_mentee?: string | null;
+      pre_session_note_mentee_at?: string | null;
       booking_stage?: string | null;
       cancellation_reason?: string | null;
       cancelled_by?: string | null;
@@ -598,6 +606,10 @@ export async function GET(request: Request) {
         type: 'received' as const,
         message: row.message ?? '',
         meetingLink: row.meeting_link ?? null,
+        preSessionNoteMentor: row.pre_session_note_mentor ?? null,
+        preSessionNoteMentorAt: row.pre_session_note_mentor_at ?? null,
+        preSessionNoteMentee: row.pre_session_note_mentee ?? null,
+        preSessionNoteMenteeAt: row.pre_session_note_mentee_at ?? null,
         bookingStage: row.booking_stage ?? null,
         mentorFocus: parseAppointmentMentorFocus(
           row.mentor_profiles,
@@ -622,7 +634,9 @@ export async function GET(request: Request) {
     });
 
     const appointments = withThankYouInbox(
-      withMenteeCancellationInbox(appointmentsMapped),
+      withMenteePreSessionNoteInbox(
+        withMenteeCancellationInbox(appointmentsMapped),
+      ),
     );
 
     const { data: availabilityRequestsRaw, error: availabilityReqErr } =
@@ -766,6 +780,10 @@ export async function GET(request: Request) {
     type: Appointment['type'];
       message: string | null;
       meeting_link?: string | null;
+      pre_session_note_mentor?: string | null;
+      pre_session_note_mentor_at?: string | null;
+      pre_session_note_mentee?: string | null;
+      pre_session_note_mentee_at?: string | null;
     booking_stage?: string | null;
     cancellation_reason?: string | null;
     cancelled_by?: string | null;
@@ -794,6 +812,10 @@ export async function GET(request: Request) {
       type: 'sent' as const,
       message: row.message ?? '',
       meetingLink: row.meeting_link ?? null,
+      preSessionNoteMentor: row.pre_session_note_mentor ?? null,
+      preSessionNoteMentorAt: row.pre_session_note_mentor_at ?? null,
+      preSessionNoteMentee: row.pre_session_note_mentee ?? null,
+      preSessionNoteMenteeAt: row.pre_session_note_mentee_at ?? null,
       bookingStage: row.booking_stage ?? null,
       mentorFocus: parseAppointmentMentorFocus(
         row.mentor_profiles,
@@ -817,7 +839,9 @@ export async function GET(request: Request) {
     };
   });
 
-  const appointments = withMentorCancellationInbox(mapped);
+  const appointments = withMentorPreSessionNoteInbox(
+    withMentorCancellationInbox(mapped),
+  );
 
   const countByStatus = async (status: Appointment['status']) => {
     const { count } = await supabase

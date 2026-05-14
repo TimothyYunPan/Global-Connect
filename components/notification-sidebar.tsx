@@ -75,13 +75,17 @@ function NotificationItem({
   const isThankYou = appt.inboxKind === "thank_you_received"
   const isPendingCompletion = appt.inboxKind === "pending_completion"
   const isAvailabilityRequest = appt.inboxKind === "availability_request"
+  const isMenteePreSession = appt.inboxKind === "mentee_pre_session_note"
+  const isMentorPreSession = appt.inboxKind === "mentor_pre_session_note"
   const isNewBookingNotice = isMentorNewBookingInboxItem(appt)
 
   const counterpartyName = isAvailabilityRequest
     ? (appt.menteeName ?? "Mentee")
-    : isMenteeCancelled || isThankYou || isNewBookingNotice
+    : isMenteeCancelled || isThankYou || isNewBookingNotice || isMenteePreSession
     ? (appt.menteeName ?? "Mentee")
-    : (appt.mentorName ?? "Mentor")
+    : isMentorPreSession
+      ? (appt.mentorName ?? "Mentor")
+      : (appt.mentorName ?? "Mentor")
   const initials = counterpartyName
     .split(" ")
     .map((n) => n[0])
@@ -100,6 +104,11 @@ function NotificationItem({
             "is hoping you can open some availability this week or next week",
             "希望你這週或下週可以開放一些可預約時段",
           )
+      : isMenteePreSession || isMentorPreSession
+        ? t(
+            "sent a one-time message around your session time",
+            "在會議前後時段傳了一則一次性訊息",
+          )
       : isNewBookingNotice
         ? t("booked a session with you", "預約了你的時段")
         : t("cancelled your booking", "取消了你的預約")
@@ -108,6 +117,8 @@ function NotificationItem({
     ? (appt.thankYouNote?.trim() ?? "")
     : isAvailabilityRequest
       ? ""
+    : isMenteePreSession || isMentorPreSession
+      ? (appt.message?.trim() ?? "")
     : isNewBookingNotice
       ? (appt.message?.trim() ?? "")
     : (!isPendingCompletion ? appt.cancellationReason?.trim() ?? "" : "")
@@ -189,7 +200,7 @@ function NotificationItem({
                   <ChevronUp className="h-3 w-3" />
                   {isThankYou
                     ? t("Hide note", "收起感謝信")
-                    : isNewBookingNotice
+                    : isMenteePreSession || isMentorPreSession || isNewBookingNotice
                       ? t("Hide message", "收起留言")
                       : t("Hide reason", "收起原因")}
                 </>
@@ -198,7 +209,7 @@ function NotificationItem({
                   <ChevronDown className="h-3 w-3" />
                   {isThankYou
                     ? t("View thank-you note", "查看感謝信")
-                    : isNewBookingNotice
+                    : isMenteePreSession || isMentorPreSession || isNewBookingNotice
                       ? t("View message", "查看留言")
                       : t("View reason", "查看原因")}
                 </>
@@ -277,6 +288,8 @@ export function NotificationSidebar({ open, onOpenChange, userName = "You" }: No
           a.inboxKind === "mentee_cancelled" ||
           a.inboxKind === "thank_you_received" ||
           a.inboxKind === "availability_request" ||
+          a.inboxKind === "mentee_pre_session_note" ||
+          a.inboxKind === "mentor_pre_session_note" ||
           isMentorNewBookingInboxItem(a),
       )
       // Synthetic pending-completion rows: show when this user hasn't confirmed yet.

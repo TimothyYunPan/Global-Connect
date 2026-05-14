@@ -114,6 +114,55 @@ export function formatAppointmentLocalDate(
   }
 }
 
+const SESSION_WINDOW_BEFORE_MS = 30 * 60 * 1000
+const SESSION_WINDOW_AFTER_MS = 30 * 60 * 1000
+
+/** Slot start in UTC, or null if label unknown. */
+export function getAppointmentSlotStartUtc(
+  date: string,
+  timeSlot: string,
+  mentorTimezone: string | null | undefined,
+): Date | null {
+  if (timeSlot.startsWith("DEV:")) {
+    const start = new Date(timeSlot.slice(4))
+    return isNaN(start.getTime()) ? null : start
+  }
+  const startHour = SLOT_START_HOUR[timeSlot]
+  if (startHour === undefined) return null
+  const mentorTz = mentorTimezone?.trim() || "UTC"
+  const [y, m, d] = date.split("-").map(Number)
+  try {
+    const dateIso = `${y}-${pad(m)}-${pad(d)}`
+    return mentorWallClockToUtc(dateIso, startHour, 0, mentorTz)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * True during [slotStart − 30m, slotStart + 30m] in real time (mentor TZ wall slot).
+ * DEV slots: [start − 1m, start + 2m] for faster local testing.
+ */
+export function isInSessionWindowMessagePeriod(
+  now: Date,
+  date: string,
+  timeSlot: string,
+  mentorTimezone: string | null | undefined,
+): boolean {
+  if (timeSlot.startsWith("DEV:")) {
+    const start = new Date(timeSlot.slice(4))
+    if (isNaN(start.getTime())) return false
+    const windowStart = new Date(start.getTime() - 60_000)
+    const windowEnd = new Date(start.getTime() + 120_000)
+    return now >= windowStart && now <= windowEnd
+  }
+  const start = getAppointmentSlotStartUtc(date, timeSlot, mentorTimezone)
+  if (!start) return false
+  const windowStart = new Date(start.getTime() - SESSION_WINDOW_BEFORE_MS)
+  const windowEnd = new Date(start.getTime() + SESSION_WINDOW_AFTER_MS)
+  return now >= windowStart && now <= windowEnd
+}
+
 /**
  * Returns true once the appointment's end time (in the mentor's timezone) has passed
  * relative to the viewer's current clock.

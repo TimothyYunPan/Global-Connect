@@ -12,6 +12,8 @@ import {
   isValidAvailabilityPayload,
   isWeeklyAvailabilityPayload,
   mergeAvailabilityRowsForRollingWindow,
+  normalizeAvailabilityFromApi,
+  remapOpenHourlyAvailabilityToTimezone,
   ROLLING_GRID_SLOT_COUNT,
   type MentorAvailabilitySlotRow,
 } from "@/lib/mentor-availability-grid"
@@ -122,14 +124,17 @@ async function replaceMentorAvailability(
   availability: Record<string, boolean[]>,
   context: { userId: string; requestId: string },
   mentorTimezone: string,
+  /** Single instant for rolling 14-day keys + validation (avoid remap vs replace midnight skew). */
+  rollingWindowNow?: Date,
 ) {
   const tz = mentorTimezone.trim() !== "" ? mentorTimezone.trim() : "UTC"
+  const now = rollingWindowNow ?? new Date()
 
   let datedGrid: Record<string, boolean[]>
   if (isWeeklyAvailabilityPayload(availability)) {
-    datedGrid = expandWeeklyAvailabilityToRollingDates(availability, tz)
+    datedGrid = expandWeeklyAvailabilityToRollingDates(availability, tz, now)
   } else if (isDateKeyedAvailabilityPayload(availability)) {
-    const base = createEmptyRollingDateAvailability(tz)
+    const base = createEmptyRollingDateAvailability(tz, now)
     for (const k of Object.keys(availability)) {
       const row = availability[k]
       if (!Array.isArray(row)) continue
@@ -223,45 +228,13 @@ async function replaceMentorTagsForProfile(
   return { error: null }
 }
 
-/** Same merge as GET — used to return `availability` in timezone-only PATCH without a second round trip. */
-async function mergedAvailabilitySnapshotForUser(
-  supabase: SupabaseClient,
-  profileId: string,
-  effectiveTz: string,
-): Promise<{ availability: Record<string, boolean[]> } | { error: string }> {
-  const { data: rows, error } = await supabase.from("mentor_profiles").select("id").eq("profile_id", profileId).limit(1)
-
-  if (error) {
-    return { error: error.message }
-  }
-  const mentorId = rows?.[0]?.id as string | undefined
-  if (!mentorId) {
-    return { availability: createEmptyRollingDateAvailability(effectiveTz) }
-  }
-
-  const { data: slotRows, error: sErr } = await supabase
-    .from("mentor_availability_slots")
-    .select("day,calendar_date,slot_index,is_available")
-    .eq("mentor_profile_id", mentorId)
-
-  if (sErr) {
-    return { error: sErr.message }
-  }
-
-  return {
-    availability: mergeAvailabilityRowsForRollingWindow(
-      (slotRows ?? []) as MentorAvailabilitySlotRow[],
-      effectiveTz,
-    ),
-  }
-}
-
 async function replaceAvailabilityForAllMentorsOfUser(
   supabase: SupabaseClient,
   profileId: string,
   availability: Record<string, boolean[]>,
   context: { userId: string; requestId: string },
   mentorTimezone: string,
+  rollingWindowNow?: Date,
 ) {
   const { data: rows, error } = await supabase.from("mentor_profiles").select("id").eq("profile_id", profileId)
   if (error) {
@@ -269,7 +242,14 @@ async function replaceAvailabilityForAllMentorsOfUser(
     return { error: error.message }
   }
   for (const r of rows ?? []) {
-    const res = await replaceMentorAvailability(supabase, r.id as string, availability, context, mentorTimezone)
+    const res = await replaceMentorAvailability(
+      supabase,
+      r.id as string,
+      availability,
+      context,
+      mentorTimezone,
+      rollingWindowNow,
+    )
     if (res.error) return res
   }
   const { error: upErr } = await supabase
@@ -759,6 +739,89 @@ export async function PATCH(request: Request) {
       )
     }
 
+    if (!hasAvailability) {
+      if (!timezonePayload) {
+        return NextResponse.json(
+          { error: "Provide availability and/or timezone." },
+          { status: 400 },
+        )
+      }
+      if (!isValidIanaTimezone(timezonePayload)) {
+        return NextResponse.json({ error: "Invalid timezone." }, { status: 400 })
+      }
+      const newTz = timezonePayload
+
+      const { data: mpList, error: mpListErr } = await supabase
+        .from("mentor_profiles")
+        .select("id, timezone")
+        .eq("profile_id", user.id)
+
+      if (mpListErr) {
+        return NextResponse.json({ error: mpListErr.message }, { status: 500 })
+      }
+      if (!mpList?.length) {
+        return NextResponse.json({ error: "No mentor profile." }, { status: 404 })
+      }
+
+      const mentorId = mpList[0].id as string
+      const oldTzRaw = mpList[0].timezone
+      const oldTz =
+        typeof oldTzRaw === "string" && oldTzRaw.trim() !== "" ? oldTzRaw.trim() : "UTC"
+
+      const { data: slotRows, error: sErr } = await supabase
+        .from("mentor_availability_slots")
+        .select("day,calendar_date,slot_index,is_available")
+        .eq("mentor_profile_id", mentorId)
+
+      if (sErr) {
+        return NextResponse.json({ error: sErr.message }, { status: 500 })
+      }
+
+      const anchorNow = new Date()
+      const oldGrid = mergeAvailabilityRowsForRollingWindow(
+        (slotRows ?? []) as MentorAvailabilitySlotRow[],
+        oldTz,
+        anchorNow,
+      )
+      const transformed =
+        oldTz === newTz
+          ? oldGrid
+          : remapOpenHourlyAvailabilityToTimezone(oldGrid, oldTz, newTz, anchorNow)
+
+      const { error: tzUpdateErr } = await supabase
+        .from("mentor_profiles")
+        .update({ timezone: newTz })
+        .eq("profile_id", user.id)
+      if (tzUpdateErr) {
+        return NextResponse.json({ error: tzUpdateErr.message }, { status: 500 })
+      }
+
+      if (oldTz !== newTz) {
+        const replaceRes = await replaceAvailabilityForAllMentorsOfUser(
+          supabase,
+          user.id,
+          transformed,
+          {
+            userId: user.id,
+            requestId,
+          },
+          newTz,
+          anchorNow,
+        )
+        if (replaceRes.error) {
+          return NextResponse.json({ error: replaceRes.error }, { status: 500 })
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        timezone: newTz,
+        availability: normalizeAvailabilityFromApi(transformed, newTz, anchorNow),
+        /** Client may align rolling-window normalization to the same instant as the server remap. */
+        availabilityAnchorMs: anchorNow.getTime(),
+      })
+    }
+
     if (timezonePayload) {
       if (!isValidIanaTimezone(timezonePayload)) {
         return NextResponse.json({ error: "Invalid timezone." }, { status: 400 })
@@ -770,18 +833,6 @@ export async function PATCH(request: Request) {
       if (tzUpdateErr) {
         return NextResponse.json({ error: tzUpdateErr.message }, { status: 500 })
       }
-    }
-
-    if (!hasAvailability) {
-      const snap = await mergedAvailabilitySnapshotForUser(supabase, user.id, timezonePayload!)
-      if ("error" in snap) {
-        return NextResponse.json({ error: snap.error }, { status: 500 })
-      }
-      return NextResponse.json({
-        success: true,
-        timezone: timezonePayload,
-        availability: snap.availability,
-      })
     }
 
     const availabilityPayload = body.availability as Record<string, boolean[]>

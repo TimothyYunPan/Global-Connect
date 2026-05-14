@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
 import { isSupabaseMissingColumn } from "@/lib/supabase-schema-error"
+import { isInSessionWindowMessagePeriod } from "@/lib/appointment-time"
 
 type AppointmentStatus = "pending" | "confirmed" | "finished" | "completed" | "cancelled"
 
@@ -76,9 +77,193 @@ export async function PATCH(
   const body = (await request.json().catch(() => ({}))) as {
     status?: AppointmentStatus
     cancellationReason?: string
-    action?: "complete" | "no_show"
+    action?: "complete" | "no_show" | "session_window_message"
     thankYouNote?: string
     noShowNote?: string
+    message?: string
+    meetingLink?: string | null
+  }
+
+  // ---- One-shot session-window message (mentor or mentee) ----
+  if (body.action === "session_window_message") {
+    const messageRaw = typeof body.message === "string" ? body.message.trim() : ""
+    const meetingLinkOpt =
+      typeof body.meetingLink === "string" && body.meetingLink.trim() !== ""
+        ? body.meetingLink.trim()
+        : ""
+
+    if (!messageRaw) {
+      return NextResponse.json({ error: "Message is required." }, { status: 400 })
+    }
+    if (messageRaw.length > 2000) {
+      return NextResponse.json(
+        { error: "Message too long (max 2000 characters)." },
+        { status: 400 },
+      )
+    }
+
+    const { data: aptRow, error: aptErr } = await supabase
+      .from("appointments")
+      .select(
+        "id,mentee_journey_id,mentor_profile_id,status,date,time_slot,pre_session_note_mentor,pre_session_note_mentee,meeting_link",
+      )
+      .eq("id", id)
+      .maybeSingle()
+
+    if (aptErr) {
+      if (isSupabaseMissingColumn(aptErr, "pre_session_note_mentor")) {
+        return NextResponse.json(
+          {
+            error:
+              "Session window messages are not available until the database migration is applied.",
+          },
+          { status: 503 },
+        )
+      }
+      return NextResponse.json({ error: aptErr.message }, { status: 500 })
+    }
+    if (!aptRow) {
+      return NextResponse.json({ error: "Appointment not found." }, { status: 404 })
+    }
+
+    const { data: mpTz, error: mpTzErr } = await supabase
+      .from("mentor_profiles")
+      .select("timezone")
+      .eq("id", aptRow.mentor_profile_id as string)
+      .maybeSingle()
+    if (mpTzErr) {
+      return NextResponse.json({ error: mpTzErr.message }, { status: 500 })
+    }
+    const mentorTz =
+      typeof mpTz?.timezone === "string" && mpTz.timezone.trim() !== ""
+        ? mpTz.timezone.trim()
+        : "UTC"
+
+    if (aptRow.status !== "confirmed") {
+      return NextResponse.json(
+        { error: "Only confirmed sessions accept a session window message." },
+        { status: 400 },
+      )
+    }
+
+    if (
+      !isInSessionWindowMessagePeriod(
+        new Date(),
+        aptRow.date as string,
+        aptRow.time_slot as string,
+        mentorTz,
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "You can only send this message from 30 minutes before until 30 minutes after the scheduled start.",
+        },
+        { status: 400 },
+      )
+    }
+
+    const { data: menteeProf } = await supabase
+      .from("mentee_profiles")
+      .select("id")
+      .eq("profile_id", user.id)
+      .maybeSingle()
+    const { data: mentorRows } = await supabase
+      .from("mentor_profiles")
+      .select("id")
+      .eq("profile_id", user.id)
+
+    const isMentee = menteeProf?.id === aptRow.mentee_journey_id
+    const isMentor = (mentorRows ?? []).some((r) => r.id === aptRow.mentor_profile_id)
+    if (!isMentee && !isMentor) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 })
+    }
+
+    const isZoomLink = (link: string) =>
+      /^https?:\/\/([a-z0-9-]+\.)?zoom\.us\/.+/i.test(link)
+    const isMeetLink = (link: string) => /^https?:\/\/meet\.google\.com\/.+/i.test(link)
+
+    if (isMentor) {
+      if (aptRow.pre_session_note_mentor) {
+        return NextResponse.json(
+          { error: "You have already sent your session window message." },
+          { status: 409 },
+        )
+      }
+      const patch: Record<string, unknown> = {
+        pre_session_note_mentor: messageRaw,
+        pre_session_note_mentor_at: new Date().toISOString(),
+      }
+      if (meetingLinkOpt) {
+        if (!isZoomLink(meetingLinkOpt) && !isMeetLink(meetingLinkOpt)) {
+          return NextResponse.json(
+            { error: "Please provide a valid Google Meet or Zoom link." },
+            { status: 400 },
+          )
+        }
+        patch.meeting_link = meetingLinkOpt
+      }
+      const upd = await supabase
+        .from("appointments")
+        .update(patch)
+        .eq("id", id)
+        .eq("mentor_profile_id", aptRow.mentor_profile_id as string)
+        .select("id")
+        .maybeSingle()
+      if (upd.error && isSupabaseMissingColumn(upd.error, "pre_session_note_mentor")) {
+        return NextResponse.json(
+          {
+            error:
+              "Session window messages are not available until the database migration is applied.",
+          },
+          { status: 503 },
+        )
+      }
+      if (upd.error) {
+        return NextResponse.json({ error: upd.error.message }, { status: 500 })
+      }
+      return NextResponse.json({ ok: true })
+    }
+
+    if (aptRow.pre_session_note_mentee) {
+      return NextResponse.json(
+        { error: "You have already sent your session window message." },
+        { status: 409 },
+      )
+    }
+    const patchMentee: Record<string, unknown> = {
+      pre_session_note_mentee: messageRaw,
+      pre_session_note_mentee_at: new Date().toISOString(),
+    }
+    if (meetingLinkOpt) {
+      if (!isZoomLink(meetingLinkOpt) && !isMeetLink(meetingLinkOpt)) {
+        return NextResponse.json(
+          { error: "Please provide a valid Google Meet or Zoom link." },
+          { status: 400 },
+        )
+      }
+      patchMentee.meeting_link = meetingLinkOpt
+    }
+    const updM = await supabase
+      .from("appointments")
+      .update(patchMentee)
+      .eq("id", id)
+      .eq("mentee_journey_id", menteeProf!.id)
+      .select("id")
+      .maybeSingle()
+    if (updM.error && isSupabaseMissingColumn(updM.error, "pre_session_note_mentee")) {
+      return NextResponse.json(
+        {
+          error:
+            "Session window messages are not available until the database migration is applied.",
+        },
+        { status: 503 },
+      )
+    }
+    if (updM.error) {
+      return NextResponse.json({ error: updM.error.message }, { status: 500 })
+    }
+    return NextResponse.json({ ok: true })
   }
 
   // ---- Complete action ----

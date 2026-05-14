@@ -1,7 +1,10 @@
+import { formatInTimeZone } from "date-fns-tz"
+import { enUS } from "date-fns/locale"
 import {
   GRID_TIME_SLOTS,
   dateIsoToGridDayName,
   nextFourteenDateStringsInTimezone,
+  slotStartInstantUtc,
 } from "@/lib/mentor-availability-slot"
 
 /** Legacy: `mentor_availability_slots.day` and 7-column UI. */
@@ -156,17 +159,20 @@ export function mergeAvailabilityRowsForRollingWindow(
   const weekly = rows.filter((r) => r.calendar_date == null && r.day)
   const dated = rows.filter((r) => r.calendar_date != null)
 
-  for (const r of weekly) {
-    const dayKey = r.day as string
-    for (const dateIso of dates) {
-      if (dateIsoToGridDayName(dateIso, tz) !== dayKey) continue
-      if (r.slot_index < 0 || r.slot_index >= AVAILABILITY_SLOT_COUNT) continue
-      const idx = r.slot_index
-      /** Legacy weekly slots are 8 blocks/day; expand each to 3 consecutive hours on the hourly grid. */
-      for (let h = 0; h < 3; h++) {
-        const hourIdx = idx * 3 + h
-        if (hourIdx < ROLLING_GRID_SLOT_COUNT) {
-          grid[dateIso][hourIdx] = Boolean(r.is_available)
+  /** Dated hourly rows from the dashboard replace legacy weekly templates — do not merge both or TZ remaps ghost “previous calendar day” opens. */
+  if (dated.length === 0) {
+    for (const r of weekly) {
+      const dayKey = r.day as string
+      for (const dateIso of dates) {
+        if (dateIsoToGridDayName(dateIso, tz) !== dayKey) continue
+        if (r.slot_index < 0 || r.slot_index >= AVAILABILITY_SLOT_COUNT) continue
+        const idx = r.slot_index
+        /** Legacy weekly slots are 8 blocks/day; expand each to 3 consecutive hours on the hourly grid. */
+        for (let h = 0; h < 3; h++) {
+          const hourIdx = idx * 3 + h
+          if (hourIdx < ROLLING_GRID_SLOT_COUNT) {
+            grid[dateIso][hourIdx] = Boolean(r.is_available)
+          }
         }
       }
     }
@@ -190,25 +196,81 @@ export function normalizeAvailabilityFromApi(
   timeZone: string,
   now: Date = new Date(),
 ): Record<string, boolean[]> {
-  const empty = createEmptyRollingDateAvailability(timeZone, now)
-  if (!raw || typeof raw !== "object") return empty
+  if (!raw || typeof raw !== "object") {
+    return createEmptyRollingDateAvailability(timeZone, now)
+  }
   const keys = Object.keys(raw)
-  if (keys.length === 0) return empty
+  if (keys.length === 0) {
+    return createEmptyRollingDateAvailability(timeZone, now)
+  }
 
   const allIso = keys.every((k) => ISO_DATE.test(k))
   if (allIso) {
-    for (const d of Object.keys(empty)) {
+    const rollingDates = nextFourteenDateStringsInTimezone(timeZone, now)
+    const dateKeys = new Set([...rollingDates, ...keys.filter((k) => ISO_DATE.test(k))])
+    const sortedDates = [...dateKeys].sort()
+    const out: Record<string, boolean[]> = {}
+    for (const d of sortedDates) {
+      out[d] = Array.from({ length: ROLLING_GRID_SLOT_COUNT }, () => false)
+    }
+    for (const d of sortedDates) {
       const row = raw[d]
-      if (Array.isArray(row) && row.length === ROLLING_GRID_SLOT_COUNT) {
-        empty[d] = [...row]
-      } else if (Array.isArray(row) && row.length === AVAILABILITY_SLOT_COUNT) {
-        empty[d] = expandWeeklyEightSlotsToHourlyGrid(row)
+      if (!Array.isArray(row)) continue
+      if (row.length === ROLLING_GRID_SLOT_COUNT) {
+        out[d] = [...row]
+      } else if (row.length === AVAILABILITY_SLOT_COUNT) {
+        out[d] = expandWeeklyEightSlotsToHourlyGrid(row as boolean[])
       }
     }
-    return empty
+    return out
   }
 
   return expandWeeklyAvailabilityToRollingDates(raw as Record<string, boolean[]>, timeZone, now)
+}
+
+/**
+ * Re-express open hourly slots from `fromTz` wall dates/hours to `toTz`, preserving each slot's UTC start instant.
+ * Used when the mentor changes listing timezone so "8am Taipei" becomes the correct local hour in New York, etc.
+ */
+export function remapOpenHourlyAvailabilityToTimezone(
+  sourceGrid: Record<string, boolean[]>,
+  fromTz: string,
+  toTz: string,
+  now: Date = new Date(),
+): Record<string, boolean[]> {
+  const from = fromTz.trim() !== "" ? fromTz.trim() : "UTC"
+  const to = toTz.trim() !== "" ? toTz.trim() : "UTC"
+  const out = createEmptyRollingDateAvailability(to, now)
+  if (from === to) {
+    const allowed = new Set(Object.keys(out))
+    for (const [d, row] of Object.entries(sourceGrid)) {
+      if (!allowed.has(d)) continue
+      const n = normalizeRollingDayRow(row)
+      for (let i = 0; i < ROLLING_GRID_SLOT_COUNT; i += 1) {
+        if (n[i]) out[d][i] = true
+      }
+    }
+    return out
+  }
+  const allowedTo = new Set(nextFourteenDateStringsInTimezone(to, now))
+  const allowedFrom = new Set(nextFourteenDateStringsInTimezone(from, now))
+  for (const [dateIso, row] of Object.entries(sourceGrid)) {
+    if (!allowedFrom.has(dateIso)) continue
+    const slots = normalizeRollingDayRow(row)
+    for (let slotIndex = 0; slotIndex < ROLLING_GRID_SLOT_COUNT; slotIndex += 1) {
+      if (!slots[slotIndex]) continue
+      const utc = slotStartInstantUtc(dateIso, slotIndex, from)
+      const dateNew = formatInTimeZone(utc, to, "yyyy-MM-dd", { locale: enUS })
+      const hourNew = Number.parseInt(formatInTimeZone(utc, to, "H", { locale: enUS }), 10)
+      if (!Number.isFinite(hourNew) || hourNew < 0 || hourNew >= ROLLING_GRID_SLOT_COUNT) continue
+      if (!allowedTo.has(dateNew)) continue
+      if (!out[dateNew]) {
+        out[dateNew] = Array.from({ length: ROLLING_GRID_SLOT_COUNT }, () => false)
+      }
+      out[dateNew][hourNew] = true
+    }
+  }
+  return out
 }
 
 /** @deprecated Prefer `mergeAvailabilityRowsForRollingWindow`. */

@@ -275,11 +275,11 @@ export default function DashboardClient({
           prev.map((a) =>
             a.id === appointmentId
               ? {
-                  ...a,
-                  status: "finished",
-                  completedBy: "mentor",
-                  ...(thankYouNote ? { thankYouNote } : {}),
-                }
+                ...a,
+                status: "finished",
+                completedBy: "mentor",
+                ...(thankYouNote ? { thankYouNote } : {}),
+              }
               : a,
           ),
         )
@@ -358,6 +358,7 @@ export default function DashboardClient({
               appointments={appointments}
               onMentorBookingCancelled={handleMentorBookingCancelled}
               onSessionCompleted={handleSessionCompleted}
+              onAppointmentsRefresh={refreshAppointments}
               userName={sidebarIdentity.fullName}
             />
           ) : (
@@ -365,6 +366,7 @@ export default function DashboardClient({
               appointments={appointments}
               onCancelWithReason={handleCancelAppointment}
               onSessionCompleted={handleSessionCompleted}
+              onAppointmentsRefresh={refreshAppointments}
               userName={sidebarIdentity.fullName}
             />
           )}
