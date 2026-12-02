@@ -13,6 +13,7 @@ import type { Appointment, MentorFocus } from '@/lib/data';
 import {
   type BookingDomainId,
   defaultBookingStageForDomain,
+  inferBookingDomainFromStage,
   isValidBooking,
 } from '@/lib/booking-stage';
 import {
@@ -119,8 +120,7 @@ function parseAppointmentMentorFocus(
     ? nested[0]?.mentor_focus
     : nested?.mentor_focus;
   if (raw === 'career' || raw === 'study') return raw;
-  if (stage === 'job_search') return 'career';
-  return stage ? 'study' : null;
+  return stage ? inferBookingDomainFromStage(stage) : null;
 }
 
 export async function POST(request: Request) {

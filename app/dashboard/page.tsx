@@ -8,6 +8,7 @@ import { withMentorCancellationInbox } from "@/lib/mentor-cancel-inbox"
 import { withMentorPreSessionNoteInbox } from "@/lib/pre-session-note-inbox"
 import { fetchMenteeAppointmentRawRows } from "@/lib/fetch-mentee-appointment-rows"
 import { rowCancellationReason, rowCancelledByRaw } from "@/lib/appointment-row-fields"
+import { inferBookingDomainFromStage } from "@/lib/booking-stage"
 
 export default async function DashboardPage() {
   const supabase = await createServerSupabaseClient()
@@ -85,8 +86,9 @@ export default async function DashboardPage() {
     const mentorTimezone = typeof tzRaw === "string" && tzRaw.trim() ? tzRaw.trim() : ""
     let mentorFocus: MentorFocus | null =
       raw === "career" || raw === "study" ? raw : null
-    if (!mentorFocus && row.booking_stage === "job_search") mentorFocus = "career"
-    else if (!mentorFocus && row.booking_stage) mentorFocus = "study"
+    if (!mentorFocus && row.booking_stage) {
+      mentorFocus = inferBookingDomainFromStage(row.booking_stage)
+    }
 
     const cb = rowCancelledByRaw(row)
     const cancelledBy: Appointment["cancelledBy"] =

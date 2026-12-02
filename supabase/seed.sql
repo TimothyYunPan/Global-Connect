@@ -18,7 +18,7 @@ values
     '11111111-1111-1111-1111-111111111111',
     'weilin@example.com',
     'Wei-Lin Chen',
-    '陈伟林',
+    '陳偉林',
     'mentor',
     null,
     null,
@@ -28,7 +28,7 @@ values
     '22222222-2222-2222-2222-222222222222',
     'meiling@example.com',
     'Mei-Ling Zhang',
-    '张美玲',
+    '張美玲',
     'mentor',
     null,
     null,
@@ -97,7 +97,7 @@ values
     'aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
     '11111111-1111-1111-1111-111111111111',
     'Senior Software Engineer',
-    '资深软件工程师',
+    '資深軟體工程師',
     'Google',
     'Taiwan',
     '🇹🇼',
@@ -114,7 +114,7 @@ values
     'aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2',
     '22222222-2222-2222-2222-222222222222',
     'Product Designer',
-    '产品设计师',
+    '產品設計師',
     'Figma',
     'Mainland China',
     '🇨🇳',
@@ -182,12 +182,12 @@ on conflict (mentor_profile_id, language) do nothing;
 -- ---------------------------------------------------------
 insert into mentor_tags (mentor_profile_id, tag, tag_zh)
 values
-  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'H-1B Expert', 'H-1B 专家'),
-  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'Career Switcher', '职业转型'),
-  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'FAANG', '大厂经验'),
-  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'UX/UI Design', 'UX/UI 设计'),
-  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'Portfolio Review', '作品集评审'),
-  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'UK Visa', '英国签证')
+  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'H-1B Expert', 'H-1B 專家'),
+  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'Career Switcher', '職涯轉換'),
+  ('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'FAANG', '大型科技公司經驗'),
+  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'UX/UI Design', 'UX/UI 設計'),
+  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'Portfolio Review', '作品集審查'),
+  ('aaaaaaa2-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'UK Visa', '英國簽證')
 on conflict (mentor_profile_id, tag) do update
 set tag_zh = excluded.tag_zh;
 
@@ -229,7 +229,7 @@ values
     (select id from mentee_profiles where profile_id = '22222222-2222-2222-2222-222222222222'),
     '22222222-2222-2222-2222-222222222222',
     'Wei-Lin Chen',
-    '陈伟林',
+    '陳偉林',
     '2026-03-10',
     '10:00 AM',
     'confirmed',
@@ -242,7 +242,7 @@ values
     (select id from mentee_profiles where profile_id = '11111111-1111-1111-1111-111111111111'),
     '11111111-1111-1111-1111-111111111111',
     'Mei-Ling Zhang',
-    '张美玲',
+    '張美玲',
     '2026-03-12',
     '2:00 PM',
     'pending',

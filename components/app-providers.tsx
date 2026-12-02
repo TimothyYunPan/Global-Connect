@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useMemo, useEffect } from "react"
+import { createContext, useContext, useState, useCallback, useMemo, useEffect, useRef } from "react"
 import { I18nProvider } from "@/lib/i18n"
 import { SiteHeader } from "@/components/site-header"
 import { Toaster } from "@/components/ui/sonner"
@@ -138,7 +138,10 @@ export function AppProviders({
   const [authUser, setAuthUser] = useState<User | null>(() =>
     initialAuthUserProp !== undefined ? initialAuthUserProp : null,
   )
-  const [authLoading, setAuthLoading] = useState(() => initialAuthUserProp === undefined)
+  const [authLoading, setAuthLoading] = useState(
+    () => initialAuthUserProp === undefined || Boolean(initialAuthUserProp),
+  )
+  const hydrateSeq = useRef(0)
   const devMockSessionLocked = isDevMockUserId(initialAuthUserProp?.id)
   const supabase = useMemo(() => {
     try {
@@ -180,31 +183,50 @@ export function AppProviders({
   }, [authUser, isMentorSetup, supabase])
 
   const hydrateMentorState = useCallback(async (user: User | null) => {
+    const seq = ++hydrateSeq.current
+    const stillCurrent = () => seq === hydrateSeq.current
+
     if (!supabase || !user) {
+      if (!stillCurrent()) return
       setIsMentorSetup(false)
       setMentorProfile(null)
       return
     }
 
-    let { data: mentorRows, error: mentorQueryErr } = await supabase
-      .from("mentor_profiles")
-      .select("id,title,company,origin,destination,is_active,mentor_focus")
-      .eq("profile_id", user.id)
-
-    if (mentorQueryErr && isSupabaseMissingColumn(mentorQueryErr, "mentor_focus")) {
-      const retry = await supabase
+    const loadRows = async () => {
+      let { data: mentorRows, error: mentorQueryErr } = await supabase
         .from("mentor_profiles")
-        .select("id,title,company,origin,destination,is_active")
+        .select("id,title,company,origin,destination,is_active,mentor_focus")
         .eq("profile_id", user.id)
-      mentorRows = retry.data as typeof mentorRows
-      mentorQueryErr = retry.error
+
+      if (mentorQueryErr && isSupabaseMissingColumn(mentorQueryErr, "mentor_focus")) {
+        const retry = await supabase
+          .from("mentor_profiles")
+          .select("id,title,company,origin,destination,is_active")
+          .eq("profile_id", user.id)
+        mentorRows = retry.data as typeof mentorRows
+        mentorQueryErr = retry.error
+      }
+
+      return { mentorRows, mentorQueryErr }
     }
 
-    const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle()
+    let { mentorRows, mentorQueryErr } = await loadRows()
+    if (mentorQueryErr) {
+      const retry = await loadRows()
+      mentorRows = retry.mentorRows
+      mentorQueryErr = retry.mentorQueryErr
+    }
+
+    if (!stillCurrent()) return
 
     if (mentorQueryErr) {
       console.error("[hydrateMentorState]", mentorQueryErr.message)
+      return
     }
+
+    const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle()
+    if (!stillCurrent()) return
 
     const mentor =
       mentorRows?.find((r: { mentor_focus?: string }) => r.mentor_focus === "study") ?? mentorRows?.[0]
@@ -264,25 +286,46 @@ export function AppProviders({
     let mounted = true
 
     if (initialAuthUserProp) {
-      void hydrateMentorState(initialAuthUserProp)
+      void hydrateMentorState(initialAuthUserProp).finally(() => {
+        if (mounted) setAuthLoading(false)
+      })
     }
 
     supabase.auth.getSession().then(async ({ data }: { data: { session: Session | null } }) => {
       if (!mounted) return
       const user = data.session?.user ?? null
+      if (!user) {
+        if (!initialAuthUserProp) {
+          setAuthUser(null)
+          await hydrateMentorState(null)
+          if (mounted) setAuthLoading(false)
+        }
+        return
+      }
       setAuthUser(user)
       await hydrateMentorState(user)
-      setAuthLoading(false)
+      if (mounted) setAuthLoading(false)
     })
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event: AuthChangeEvent, session: Session | null) => {
+    } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
       if (!mounted) return
+      if (event === "SIGNED_OUT") {
+        setAuthUser(null)
+        void hydrateMentorState(null)
+        setAuthLoading(false)
+        return
+      }
       const user = session?.user ?? null
+      if (!user) return
       setAuthUser(user)
-      await hydrateMentorState(user)
-      setAuthLoading(false)
+      setTimeout(() => {
+        if (!mounted) return
+        void hydrateMentorState(user).finally(() => {
+          if (mounted) setAuthLoading(false)
+        })
+      }, 0)
     })
 
     return () => {
@@ -318,6 +361,8 @@ export function AppProviders({
       await supabase.auth.signOut()
     }
     setAuthUser(null)
+    setIsMentorSetup(false)
+    setMentorProfile(null)
     setUserMode("mentee")
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(USER_MODE_STORAGE_KEY)

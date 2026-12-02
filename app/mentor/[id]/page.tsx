@@ -655,10 +655,14 @@ function MentorProfileContent({ id }: { id: string }) {
             </h2>
             <div className="flex flex-wrap gap-2">
               {Array.from(
-                new Set([...mentor.tags, ...mentor.tagsZh].filter(Boolean)),
+                new Set(
+                  (locale === "zh" ? mentor.tagsZh : mentor.tags).filter(Boolean),
+                ),
               ).length > 0 ? (
                 Array.from(
-                  new Set([...mentor.tags, ...mentor.tagsZh].filter(Boolean)),
+                  new Set(
+                    (locale === "zh" ? mentor.tagsZh : mentor.tags).filter(Boolean),
+                  ),
                 ).map((tag) => (
                   <span
                     key={tag}

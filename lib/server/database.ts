@@ -5,6 +5,7 @@ import {
   type Mentor,
   type MentorFocus,
 } from "@/lib/data"
+import { inferBookingDomainFromStage } from "@/lib/booking-stage"
 import { legacyYearToStartMonth } from "@/lib/milestone-time"
 import { getSupabaseAdminClient } from "@/lib/supabase/admin"
 import {
@@ -619,8 +620,7 @@ export async function fetchAppointmentsFromDatabase(): Promise<Appointment[]> {
   ): MentorFocus | null {
     const raw = Array.isArray(nested) ? nested[0]?.mentor_focus : nested?.mentor_focus
     if (raw === "career" || raw === "study") return raw
-    if (stage === "job_search") return "career"
-    return stage ? "study" : null
+    return stage ? inferBookingDomainFromStage(stage) : null
   }
 
   return rows.map((row) => ({

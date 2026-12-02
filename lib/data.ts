@@ -63,24 +63,24 @@ export interface Mentor {
 }
 
 export const INDUSTRIES = ["Tech", "Finance", "Design", "Healthcare", "Education", "Consulting"]
-export const INDUSTRIES_ZH = ["科技", "金融", "设计", "医疗", "教育", "咨询"]
+export const INDUSTRIES_ZH = ["科技", "金融", "設計", "醫療", "教育", "諮詢"]
 
 export const ORIGINS = [
-  { label: "Taiwan", labelZh: "台湾", flag: "\u{1F1F9}\u{1F1FC}" },
-  { label: "Mainland China", labelZh: "中国大陆", flag: "\u{1F1E8}\u{1F1F3}" },
+  { label: "Taiwan", labelZh: "台灣", flag: "\u{1F1F9}\u{1F1FC}" },
+  { label: "Mainland China", labelZh: "中國大陸", flag: "\u{1F1E8}\u{1F1F3}" },
   { label: "Hong Kong", labelZh: "香港", flag: "\u{1F1ED}\u{1F1F0}" },
   { label: "Singapore", labelZh: "新加坡", flag: "\u{1F1F8}\u{1F1EC}" },
-  { label: "Malaysia", labelZh: "马来西亚", flag: "\u{1F1F2}\u{1F1FE}" },
+  { label: "Malaysia", labelZh: "馬來西亞", flag: "\u{1F1F2}\u{1F1FE}" },
   { label: "India", labelZh: "印度", flag: "\u{1F1EE}\u{1F1F3}" },
 ]
 
 export const DESTINATIONS = [
-  { label: "USA", labelZh: "美国", flag: "\u{1F1FA}\u{1F1F8}" },
-  { label: "UK", labelZh: "英国", flag: "\u{1F1EC}\u{1F1E7}" },
+  { label: "USA", labelZh: "美國", flag: "\u{1F1FA}\u{1F1F8}" },
+  { label: "UK", labelZh: "英國", flag: "\u{1F1EC}\u{1F1E7}" },
   { label: "Japan", labelZh: "日本", flag: "\u{1F1EF}\u{1F1F5}" },
   { label: "Canada", labelZh: "加拿大", flag: "\u{1F1E8}\u{1F1E6}" },
-  { label: "Australia", labelZh: "澳大利亚", flag: "\u{1F1E6}\u{1F1FA}" },
-  { label: "Germany", labelZh: "德国", flag: "\u{1F1E9}\u{1F1EA}" },
+  { label: "Australia", labelZh: "澳洲", flag: "\u{1F1E6}\u{1F1FA}" },
+  { label: "Germany", labelZh: "德國", flag: "\u{1F1E9}\u{1F1EA}" },
 ]
 
 /** Unified list for pathway rows (education / experience location). Deduped by label. */
@@ -108,7 +108,7 @@ export function pathwayRegionByFlag(flag: string | undefined | null) {
 }
 
 export const LANGUAGES = ["Mandarin", "Cantonese", "English", "Japanese"]
-export const LANGUAGES_ZH = ["普通话", "粤语", "英语", "日语"]
+export const LANGUAGES_ZH = ["華語", "粵語", "英語", "日語"]
 
 const generateAvailability = (): Record<string, boolean[]> => {
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -123,13 +123,13 @@ const demoMentors: Mentor[] = [
   {
     id: "1",
     name: "Wei-Lin Chen",
-    nameZh: "陈伟林",
+    nameZh: "陳偉林",
     avatar: "",
     title: "Senior Software Engineer",
-    titleZh: "资深软件工程师",
+    titleZh: "資深軟體工程師",
     company: "Google",
     bio: "I moved from Taipei to the Bay Area in 2015 after completing my MS at Stanford. I've navigated H-1B sponsorship, green card processes, and career pivots. I love helping others who are on a similar journey.",
-    bioZh: "我于2015年从台北搬到湾区，在斯坦福大学完成了硕士学位。我经历了H-1B签证申请、绿卡流程和职业转型。我很乐意帮助正在经历相似旅程的人。",
+    bioZh: "我於 2015 年從台北搬到灣區，在史丹佛大學完成碩士學位。我走過 H-1B 簽證申請、綠卡流程和職涯轉換。我很樂意幫助正在經歷相似旅程的人。",
     origin: "Taiwan",
     originFlag: "\u{1F1F9}\u{1F1FC}",
     destination: "USA",
@@ -137,7 +137,7 @@ const demoMentors: Mentor[] = [
     industry: "Tech",
     languages: ["Mandarin", "English"],
     tags: ["H-1B Expert", "Career Switcher", "FAANG"],
-    tagsZh: ["H-1B 专家", "职业转型", "大厂经验"],
+    tagsZh: ["H-1B 專家", "職涯轉換", "大型科技公司經驗"],
     milestones: [
       { type: "origin", label: "Taipei, Taiwan", flag: "\u{1F1F9}\u{1F1FC}", year: "2013" },
       { type: "education", label: "MS CS, Stanford", year: "2015" },
@@ -155,13 +155,13 @@ const demoMentors: Mentor[] = [
   {
     id: "2",
     name: "Mei-Ling Zhang",
-    nameZh: "张美玲",
+    nameZh: "張美玲",
     avatar: "",
     title: "Product Designer",
-    titleZh: "产品设计师",
+    titleZh: "產品設計師",
     company: "Figma",
     bio: "Born in Shanghai, studied at the Royal College of Art in London, now designing the future of collaborative tools at Figma. Happy to mentor aspiring designers looking to break into the Western design industry.",
-    bioZh: "出生于上海，在伦敦皇家艺术学院学习，现在在Figma设计协作工具的未来。很高兴为有志进入西方设计行业的设计师提供指导。",
+    bioZh: "出生於上海，在倫敦皇家藝術學院學習，現在於 Figma 設計協作工具。很高興指導想進入西方設計產業的人。",
     origin: "Mainland China",
     originFlag: "\u{1F1E8}\u{1F1F3}",
     destination: "UK",
@@ -169,7 +169,7 @@ const demoMentors: Mentor[] = [
     industry: "Design",
     languages: ["Mandarin", "English"],
     tags: ["UX/UI Design", "Portfolio Review", "UK Visa"],
-    tagsZh: ["UX/UI 设计", "作品集评审", "英国签证"],
+    tagsZh: ["UX/UI 設計", "作品集審查", "英國簽證"],
     milestones: [
       { type: "origin", label: "Shanghai, China", flag: "\u{1F1E8}\u{1F1F3}", year: "2016" },
       { type: "education", label: "MA Design, RCA London", year: "2018" },
@@ -187,13 +187,13 @@ const demoMentors: Mentor[] = [
   {
     id: "3",
     name: "Jun-Kai Li",
-    nameZh: "李俊凯",
+    nameZh: "李俊凱",
     avatar: "",
     title: "Investment Analyst",
-    titleZh: "投资分析师",
+    titleZh: "投資分析師",
     company: "Goldman Sachs",
     bio: "From Hong Kong to Wall Street. I completed my MBA at Wharton and transitioned from engineering to finance. I can help you understand the IB recruiting process and cultural adaptation.",
-    bioZh: "从香港到华尔街。我在沃顿商学院完成了MBA，从工程转行到金融。我可以帮助你了解投行招聘流程和文化适应。",
+    bioZh: "從香港到華爾街。我在華頓商學院完成 MBA，從工程轉到金融。我可以幫忙說明投行招聘流程和文化適應。",
     origin: "Hong Kong",
     originFlag: "\u{1F1ED}\u{1F1F0}",
     destination: "USA",
@@ -201,7 +201,7 @@ const demoMentors: Mentor[] = [
     industry: "Finance",
     languages: ["Cantonese", "Mandarin", "English"],
     tags: ["MBA Admissions", "Career Switcher", "Finance"],
-    tagsZh: ["MBA 申请", "职业转型", "金融"],
+    tagsZh: ["MBA 申請", "職涯轉換", "金融"],
     milestones: [
       { type: "origin", label: "Hong Kong", flag: "\u{1F1ED}\u{1F1F0}", year: "2014" },
       { type: "education", label: "MBA, Wharton", year: "2016" },
@@ -219,13 +219,13 @@ const demoMentors: Mentor[] = [
   {
     id: "4",
     name: "Yuki Tanaka-Wang",
-    nameZh: "田中王优纪",
+    nameZh: "田中王優紀",
     avatar: "",
     title: "AI Research Scientist",
-    titleZh: "AI 研究科学家",
+    titleZh: "AI 研究科學家",
     company: "Sony AI",
     bio: "Half-Taiwanese, half-Japanese. Grew up in Taipei, studied at Todai (University of Tokyo), now researching computer vision at Sony AI. I specialize in helping those who want to break into the Japanese tech industry.",
-    bioZh: "台日混血。在台北长大，在东京大学学习，现在在Sony AI研究计算机视觉。我专门帮助想进入日本科技行业的人。",
+    bioZh: "台日混血。在台北長大，就讀東京大學，現在於 Sony AI 研究電腦視覺。我專門幫助想進入日本科技業的人。",
     origin: "Taiwan",
     originFlag: "\u{1F1F9}\u{1F1FC}",
     destination: "Japan",
@@ -233,7 +233,7 @@ const demoMentors: Mentor[] = [
     industry: "Tech",
     languages: ["Mandarin", "Japanese", "English"],
     tags: ["AI/ML", "Japan Life", "Research"],
-    tagsZh: ["AI/ML", "日本生活", "学术研究"],
+    tagsZh: ["AI/ML", "日本生活", "學術研究"],
     milestones: [
       { type: "origin", label: "Taipei, Taiwan", flag: "\u{1F1F9}\u{1F1FC}", year: "2012" },
       { type: "education", label: "PhD CS, University of Tokyo", year: "2017" },
@@ -251,13 +251,13 @@ const demoMentors: Mentor[] = [
   {
     id: "5",
     name: "Xin-Yi Huang",
-    nameZh: "黄心怡",
+    nameZh: "黃心怡",
     avatar: "",
     title: "Management Consultant",
-    titleZh: "管理咨询师",
+    titleZh: "管理顧問",
     company: "McKinsey & Company",
     bio: "I grew up in Shenzhen and came to Canada for undergrad at UofT. After working in consulting in Toronto, I transferred to the NYC office. I can share perspectives on working in North America and navigating consulting recruitment.",
-    bioZh: "我在深圳长大，来到加拿大多伦多大学读本科。在多伦多从事咨询工作后，我转到了纽约办公室。我可以分享在北美工作和咨询行业招聘的经验。",
+    bioZh: "我在深圳長大，到加拿大多倫多大學讀本科。在多倫多做顧問之後，轉到紐約辦公室。我可以分享在北美工作，以及顧問業招聘的經驗。",
     origin: "Mainland China",
     originFlag: "\u{1F1E8}\u{1F1F3}",
     destination: "Canada",
@@ -265,7 +265,7 @@ const demoMentors: Mentor[] = [
     industry: "Consulting",
     languages: ["Mandarin", "English"],
     tags: ["Consulting", "Case Interview", "Canada PR"],
-    tagsZh: ["咨询", "案例面试", "加拿大永居"],
+    tagsZh: ["顧問", "案例面試", "加拿大永久居民"],
     milestones: [
       { type: "origin", label: "Shenzhen, China", flag: "\u{1F1E8}\u{1F1F3}", year: "2014" },
       { type: "education", label: "BComm, U of Toronto", year: "2018" },
@@ -286,10 +286,10 @@ const demoMentors: Mentor[] = [
     nameZh: "林浩宇",
     avatar: "",
     title: "Data Scientist",
-    titleZh: "数据科学家",
+    titleZh: "資料科學家",
     company: "Spotify",
     bio: "From Malaysia to Sweden! I did my Master's in Data Science at KTH Royal Institute of Technology and stayed to work at Spotify. If you're interested in the European tech scene, especially the Nordics, I'm your person.",
-    bioZh: "从马来西亚到瑞典！我在KTH皇家理工学院攻读数据科学硕士学位，毕业后留在Spotify工作。如果你对欧洲科技圈感兴趣，特别是北欧，我可以帮助你。",
+    bioZh: "從馬來西亞到瑞典。我在 KTH 皇家理工學院讀資料科學碩士，畢業後留在 Spotify。如果你對歐洲科技圈有興趣，尤其是北歐，我可以幫忙。",
     origin: "Malaysia",
     originFlag: "\u{1F1F2}\u{1F1FE}",
     destination: "Germany",
@@ -297,7 +297,7 @@ const demoMentors: Mentor[] = [
     industry: "Tech",
     languages: ["Mandarin", "English"],
     tags: ["Europe Tech", "Data Science", "Work-Life Balance"],
-    tagsZh: ["欧洲科技", "数据科学", "工作生活平衡"],
+    tagsZh: ["歐洲科技", "資料科學", "工作與生活平衡"],
     milestones: [
       { type: "origin", label: "Kuala Lumpur, Malaysia", flag: "\u{1F1F2}\u{1F1FE}", year: "2016" },
       { type: "education", label: "MS Data Science, KTH", year: "2018" },
@@ -384,7 +384,7 @@ export const appointments: Appointment[] = [
     id: "a1",
     mentorId: "1",
     mentorName: "Wei-Lin Chen",
-    mentorNameZh: "陈伟林",
+    mentorNameZh: "陳偉林",
     date: "2026-03-10",
     timeSlot: "10:00 AM",
     mentorTimezone: "America/Los_Angeles",
@@ -396,7 +396,7 @@ export const appointments: Appointment[] = [
     id: "a2",
     mentorId: "2",
     mentorName: "Mei-Ling Zhang",
-    mentorNameZh: "张美玲",
+    mentorNameZh: "張美玲",
     date: "2026-03-12",
     timeSlot: "2:00 PM",
     mentorTimezone: "Europe/London",
@@ -408,7 +408,7 @@ export const appointments: Appointment[] = [
     id: "a3",
     mentorId: "4",
     mentorName: "Yuki Tanaka-Wang",
-    mentorNameZh: "田中王优纪",
+    mentorNameZh: "田中王優紀",
     date: "2026-03-08",
     timeSlot: "11:00 AM",
     mentorTimezone: "Asia/Tokyo",
@@ -420,7 +420,7 @@ export const appointments: Appointment[] = [
     id: "a4",
     mentorId: "3",
     mentorName: "Jun-Kai Li",
-    mentorNameZh: "李俊凯",
+    mentorNameZh: "李俊凱",
     date: "2026-03-15",
     timeSlot: "3:00 PM",
     mentorTimezone: "America/New_York",

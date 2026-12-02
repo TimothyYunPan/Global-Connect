@@ -136,20 +136,20 @@ export function SiteHeader() {
             </button>
           ) : (
             <>
-              {authUser ? (
-                <button
-                  onClick={() => openMentorModal("create")}
-                  className="text-sm font-medium text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground transition-colors"
-                >
-                  {t("Become a Mentor", "成为导师")}
-                </button>
-              ) : authLoading ? (
+              {authLoading ? (
                 <span
                   className="inline-flex h-9 w-9 items-center justify-center"
                   aria-label={t("Loading session", "载入登录状态")}
                 >
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                 </span>
+              ) : authUser ? (
+                <button
+                  onClick={() => openMentorModal("create")}
+                  className="text-sm font-medium text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground transition-colors"
+                >
+                  {t("Become a Mentor", "成为导师")}
+                </button>
               ) : (
                 <Link
                   href="/login"
@@ -313,7 +313,15 @@ export function SiteHeader() {
               </button>
             ) : (
               <>
-                {authUser ? (
+                {authLoading ? (
+                  <span
+                    className="inline-flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground"
+                    aria-label={t("Loading session", "载入登录状态")}
+                  >
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                    {t("Loading…", "载入中…")}
+                  </span>
+                ) : authUser ? (
                   <button
                     onClick={() => {
                       setMobileMenuOpen(false)
@@ -323,14 +331,6 @@ export function SiteHeader() {
                   >
                     {t("Become a Mentor", "成为导师")}
                   </button>
-                ) : authLoading ? (
-                  <span
-                    className="inline-flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground"
-                    aria-label={t("Loading session", "载入登录状态")}
-                  >
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                    {t("Loading…", "载入中…")}
-                  </span>
                 ) : (
                   <Link
                     href="/login"

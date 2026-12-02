@@ -947,44 +947,61 @@ export function AvailabilityGrid({
             </div>
           ) : (
             <>
-              <DialogHeader>
-                <DialogTitle className="text-base font-medium">{t("Request Booking", "请求预约")}</DialogTitle>
-                <DialogDescription className="text-sm">
-                  {selectedSlot &&
-                    (() => {
-                      const inst = slotStartInstantUtc(
-                        selectedSlot.dateIso,
-                        selectedSlot.slot,
-                        columnTz,
-                      )
-                      const en = inst.toLocaleString("en-US", {
-                        timeZone: viewerIanaTz,
-                        weekday: "long",
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })
-                      const zh = inst.toLocaleString("zh-TW", {
-                        timeZone: viewerIanaTz,
-                        weekday: "long",
-                        month: "numeric",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })
-                      return t(
-                        `With ${mentorName} on ${en} (your local time).`,
-                        `與 ${mentorName} 預約：${zh}（你的裝置時間）。`,
-                      )
-                    })()}
-                </DialogDescription>
+              <DialogHeader className="gap-3">
+                <DialogTitle className="text-base font-medium">{t("Request Booking", "請求預約")}</DialogTitle>
+                {selectedSlot &&
+                  (() => {
+                    const inst = slotStartInstantUtc(
+                      selectedSlot.dateIso,
+                      selectedSlot.slot,
+                      columnTz,
+                    )
+                    const dateOpts: Intl.DateTimeFormatOptions = {
+                      timeZone: viewerIanaTz,
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                    }
+                    const timeOpts: Intl.DateTimeFormatOptions = {
+                      timeZone: viewerIanaTz,
+                      hour: "numeric",
+                      minute: "2-digit",
+                    }
+                    const enDate = inst.toLocaleDateString("en-US", dateOpts)
+                    const enTime = inst.toLocaleTimeString("en-US", timeOpts)
+                    const zhDate = inst.toLocaleDateString("zh-TW", dateOpts)
+                    const zhTime = inst.toLocaleTimeString("zh-TW", timeOpts)
+                    const listing = t(
+                      BOOKING_DOMAIN_LABELS[lane].en,
+                      BOOKING_DOMAIN_LABELS[lane].zh,
+                    )
+                    return (
+                      <>
+                        <DialogDescription className="sr-only">
+                          {t(
+                            `With ${mentorName} on ${enDate} at ${enTime}, your local time. Listing: ${BOOKING_DOMAIN_LABELS[lane].en}.`,
+                            `與 ${mentorName} 預約：${zhDate} ${zhTime}，你的裝置時間。公開檔：${BOOKING_DOMAIN_LABELS[lane].zh}。`,
+                          )}
+                        </DialogDescription>
+                        <dl className="grid grid-cols-[4.25rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 border-t border-border pt-3 text-sm leading-5">
+                          <dt className="text-muted-foreground">{t("With", "對象")}</dt>
+                          <dd className="font-medium text-foreground">{mentorName}</dd>
+                          <dt className="text-muted-foreground">{t("When", "時間")}</dt>
+                          <dd className="text-foreground">
+                            {t(`${enDate} · ${enTime}`, `${zhDate} · ${zhTime}`)}
+                            <span className="text-muted-foreground">
+                              {" "}
+                              · {t("your local time", "你的裝置時間")}
+                            </span>
+                          </dd>
+                          <dt className="text-muted-foreground">{t("Listing", "公開檔")}</dt>
+                          <dd className="text-foreground">{listing}</dd>
+                        </dl>
+                      </>
+                    )
+                  })()}
               </DialogHeader>
-              <div className="space-y-4 py-2">
-                <p className="rounded-md bg-secondary/40 px-3 py-2 text-[11px] text-muted-foreground leading-relaxed">
-                  <span className="font-medium text-foreground">{t("Listing", "公開檔")}: </span>
-                  {t(BOOKING_DOMAIN_LABELS[lane].en, BOOKING_DOMAIN_LABELS[lane].zh)}
-                </p>
+              <div className="space-y-4">
 
                 {showBookingCredPreview && (
                   <div className="space-y-2.5 rounded-md bg-muted/25 px-3 py-2.5">

@@ -16,13 +16,21 @@ export const BOOKING_DOMAIN_LABELS: Record<BookingDomainId, { en: string; zh: st
 }
 
 export type StudyBookingStageId = "exploring" | "application" | "school_choice" | "post_admission"
-export type CareerBookingStageId = "exploring" | "job_search"
+export type CareerBookingStageId =
+  | "exploring"
+  | "career_switch"
+  | "applying"
+  | "interviewing"
+  | "offer_compare"
 
-export type BookingStageId = StudyBookingStageId | CareerBookingStageId
+/** Stored on older appointments before career stages were split. Still labeled, not offered in the picker. */
+export type LegacyCareerBookingStageId = "job_search"
+
+export type BookingStageId = StudyBookingStageId | CareerBookingStageId | LegacyCareerBookingStageId
 
 export const BOOKING_STAGES_BY_DOMAIN: Record<BookingDomainId, readonly string[]> = {
   study: ["exploring", "application", "school_choice", "post_admission"],
-  career: ["exploring", "job_search"],
+  career: ["exploring", "career_switch", "applying", "interviewing", "offer_compare"],
 }
 
 export function defaultBookingDomain(): BookingDomainId {
@@ -38,6 +46,7 @@ export function isBookingDomain(value: string): value is BookingDomainId {
 }
 
 export function isValidBooking(domain: BookingDomainId, stage: string): boolean {
+  if (domain === "career" && stage === "job_search") return true
   return (BOOKING_STAGES_BY_DOMAIN[domain] as readonly string[]).includes(stage)
 }
 
@@ -65,6 +74,22 @@ export const BOOKING_STAGE_LABELS: Record<
   job_search: {
     en: "Active job search",
     zh: "求職進行中",
+  },
+  career_switch: {
+    en: "Career switch in progress",
+    zh: "正在轉職",
+  },
+  applying: {
+    en: "Applying",
+    zh: "投遞履歷中",
+  },
+  interviewing: {
+    en: "Interviewing",
+    zh: "面試中",
+  },
+  offer_compare: {
+    en: "Comparing offers",
+    zh: "比較 offer",
   },
 }
 
@@ -125,15 +150,39 @@ export const BOOKING_TEMPLATES: {
       { en: "Biggest uncertainty right now: ", zh: "目前最想釐清的一點: " },
       { en: "Anything else: ", zh: "其他補充: " },
     ],
-    job_search: [
-      { en: "Target role & seniority (e.g. new grad SWE, 3yr PM): ", zh: "目標職位與年資（例：應屆 SWE、資深 PM）: " },
+    career_switch: [
+      { en: "Current role (title, company, how long): ", zh: "目前職位（職稱、公司、做了多久）: " },
+      { en: "Role or industry you want to move into: ", zh: "想轉去的職務或產業: " },
+      { en: "Why you’re switching: ", zh: "為什麼想轉: " },
+      { en: "Skills or experience you still need: ", zh: "還缺的技能或經歷: " },
+      { en: "Timeline for the move: ", zh: "預計轉職的時間: " },
+      { en: "Questions for this mentor: ", zh: "想請教導師的具體問題: " },
+      { en: "Anything else: ", zh: "其他補充: " },
+    ],
+    applying: [
+      { en: "Target role & seniority: ", zh: "目標職位與年資: " },
       { en: "Location & format (country/city, onsite / hybrid / remote): ", zh: "地點與型態（國家／城市、實體／混合／遠端）: " },
       { en: "Visa / work authorization situation (if relevant): ", zh: "簽證或工作許可狀況（若適用）: " },
-      { en: "Where you are in the funnel (CV, applying, OA, interviews, offers): ", zh: "求職進度（履歷、投遞、測驗、面試、offer 階段）: " },
       { en: "Resume / portfolio / LinkedIn links: ", zh: "履歷、作品集、LinkedIn 等連結: " },
-      { en: "Target companies or industries (dream + realistic): ", zh: "心儀公司或產業（夢幻清單＋務實清單）: " },
-      { en: "Salary / level expectation (range if comfortable): ", zh: "期望薪資或職級（若願意填範圍）: " },
-      { en: "Blockers (referrals, interviews, negotiation, etc.): ", zh: "目前卡關（內推、面試、談薪等）: " },
+      { en: "Where you’ve applied, and any responses so far: ", zh: "已經投了哪些、目前有沒有回音: " },
+      { en: "Target companies or industries: ", zh: "心儀公司或產業: " },
+      { en: "Questions for this mentor: ", zh: "想請教導師的具體問題: " },
+      { en: "Anything else: ", zh: "其他補充: " },
+    ],
+    interviewing: [
+      { en: "Company, role, and which round you’re in: ", zh: "公司、職位、目前第幾輪: " },
+      { en: "Interview format (coding, system design, behavioral, case…): ", zh: "面試形式（程式、系統設計、行為、案例等）: " },
+      { en: "What’s coming up next, and when: ", zh: "下一關是什麼、什麼時候: " },
+      { en: "Where you feel least prepared: ", zh: "目前最沒把握的部分: " },
+      { en: "Questions for this mentor: ", zh: "想請教導師的具體問題: " },
+      { en: "Anything else: ", zh: "其他補充: " },
+    ],
+    offer_compare: [
+      { en: "Offers you’re comparing (company, role, level): ", zh: "正在比較的 offer（公司、職位、職級）: " },
+      { en: "Comp and level, if you’re comfortable sharing a range: ", zh: "薪資與職級（若願意填範圍）: " },
+      { en: "Location, visa, and start-date constraints: ", zh: "地點、簽證、到職時間的限制: " },
+      { en: "The trade-off you’re stuck on: ", zh: "目前最糾結的取捨: " },
+      { en: "Decision deadline: ", zh: "必須決定的期限: " },
       { en: "Questions for this mentor: ", zh: "想請教導師的具體問題: " },
       { en: "Anything else: ", zh: "其他補充: " },
     ],
@@ -150,6 +199,7 @@ export function getTemplateLines(domain: BookingDomainId, stage: string): Line[]
 
 /** @deprecated use isValidBooking + domain; kept for loose checks */
 export function isBookingStageId(value: string): value is BookingStageId {
+  if (value === "job_search") return true
   const set = new Set<string>([
     ...BOOKING_STAGES_BY_DOMAIN.study,
     ...BOOKING_STAGES_BY_DOMAIN.career,
@@ -159,5 +209,14 @@ export function isBookingStageId(value: string): value is BookingStageId {
 
 /** Legacy rows or clients that only send `booking_stage`: map to a domain. */
 export function inferBookingDomainFromStage(stage: string): BookingDomainId {
-  return stage === "job_search" ? "career" : "study"
+  if (
+    stage === "job_search" ||
+    stage === "career_switch" ||
+    stage === "applying" ||
+    stage === "interviewing" ||
+    stage === "offer_compare"
+  ) {
+    return "career"
+  }
+  return "study"
 }

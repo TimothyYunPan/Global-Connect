@@ -38,7 +38,7 @@ function PathConnector({ compact }: { compact: boolean }) {
 }
 
 /**
- * Pathway: when the region changes, a dedicated circle shows the flag + month range (except the first country — no time).
+ * Pathway: when the region changes, a dedicated circle shows the flag + arrival month (except the first country — no time).
  * Every milestone always has its own circle with the type icon (education / career / …) + label — no time there.
  */
 export function PathwayTimeline({ milestones, variant = "horizontal", compact = false }: PathwayTimelineProps) {
@@ -51,14 +51,13 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
         {milestones.map((milestone, index) => {
           const showFlag = Boolean(milestone.flag) && milestone.flag !== prevFlag
           if (milestone.flag) prevFlag = milestone.flag
-          const rangeForMove = showFlag
+          const arrivalForMove = showFlag
             ? formatMonthRangeShort(
-                milestone.startMonth ?? legacyYearToStartMonth(milestone.year),
-                milestone.endMonth
+                milestone.startMonth ?? legacyYearToStartMonth(milestone.year)
               )
             : null
 
-          const showTimeUnderFlag = Boolean(rangeForMove) && sawEarlierFlagCountryColumn
+          const showTimeUnderFlag = Boolean(arrivalForMove) && sawEarlierFlagCountryColumn
           if (showFlag && milestone.flag) {
             sawEarlierFlagCountryColumn = true
           }
@@ -74,7 +73,7 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
                       </span>
                     </div>
                     {showTimeUnderFlag && (
-                      <p className="mt-1 text-xs tabular-nums text-muted-foreground">{rangeForMove}</p>
+                      <p className="mt-1 text-xs tabular-nums text-muted-foreground">{arrivalForMove}</p>
                     )}
                     {index < milestones.length - 1 && <div className="my-1 h-3 w-px bg-border" aria-hidden />}
                   </>
@@ -131,11 +130,11 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
           const showFlag = Boolean(m.flag) && m.flag !== prevFlag
           if (m.flag) prevFlag = m.flag
 
-          const rangeForMove = showFlag
-            ? formatMonthRangeShort(m.startMonth ?? legacyYearToStartMonth(m.year), m.endMonth)
+          const arrivalForMove = showFlag
+            ? formatMonthRangeShort(m.startMonth ?? legacyYearToStartMonth(m.year))
             : null
 
-          const showTimeUnderFlag = Boolean(rangeForMove) && sawEarlierFlagCountryColumn
+          const showTimeUnderFlag = Boolean(arrivalForMove) && sawEarlierFlagCountryColumn
           if (showFlag && m.flag) {
             sawEarlierFlagCountryColumn = true
           }
@@ -156,7 +155,7 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
                         {m.flag}
                       </span>
                     </div>
-                    {showTimeUnderFlag && <p className={timeUnderFlagClass}>{rangeForMove}</p>}
+                    {showTimeUnderFlag && <p className={timeUnderFlagClass}>{arrivalForMove}</p>}
                   </div>
                   <PathConnector compact={compact} />
                 </>
