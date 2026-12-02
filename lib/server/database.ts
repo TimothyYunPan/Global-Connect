@@ -371,7 +371,10 @@ export async function fetchMentorsFromDatabase(
     tags: (tags ?? []) as MentorTagRow[],
     availability: (availability ?? []) as MentorAvailabilityRow[],
   })
-  return await withCombinedSessionTotals(supabase, mentorProfiles, built)
+  const withTotals = await withCombinedSessionTotals(supabase, mentorProfiles, built)
+  if (lane !== "career") return withTotals
+  const demoCareer = fallbackMentors.filter((mentor) => mentor.id.endsWith("-career"))
+  return [...withTotals, ...demoCareer]
 }
 
 /** Load one mentor by primary key — avoids scanning the full table / relying on fallback demo IDs. */
