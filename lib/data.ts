@@ -119,7 +119,7 @@ const generateAvailability = (): Record<string, boolean[]> => {
   return availability
 }
 
-export const mentors: Mentor[] = [
+const demoMentors: Mentor[] = [
   {
     id: "1",
     name: "Wei-Lin Chen",
@@ -312,6 +312,20 @@ export const mentors: Mentor[] = [
     verified: false,
     mentorFocus: "career",
   },
+]
+
+/** Study demo mentors also listed under Career / Jobs. */
+const demoMentorsAlsoInCareer = new Set(["1", "3", "5"])
+
+export const mentors: Mentor[] = [
+  ...demoMentors,
+  ...demoMentors
+    .filter((mentor) => demoMentorsAlsoInCareer.has(mentor.id))
+    .map((mentor) => ({
+      ...mentor,
+      id: `${mentor.id}-career`,
+      mentorFocus: "career" as const,
+    })),
 ]
 
 export interface Appointment {
