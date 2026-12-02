@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter, Noto_Sans_SC } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
-import type { User } from '@supabase/supabase-js'
 import { AppProviders } from '@/components/app-providers'
-import { createServerSupabaseClient } from '@/lib/supabase/server'
+import { resolveInitialAuthUser } from '@/lib/server/dev-auth'
 import './globals.css'
 
 const inter = Inter({
@@ -48,16 +47,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  let initialAuthUser: User | null | undefined
-  try {
-    const supabase = await createServerSupabaseClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    initialAuthUser = user ?? null
-  } catch {
-    initialAuthUser = undefined
-  }
+  const initialAuthUser = await resolveInitialAuthUser()
 
   return (
     <html lang="en">

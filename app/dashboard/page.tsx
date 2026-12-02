@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation"
 import DashboardClient from "./dashboard-client"
 import { createServerSupabaseClient } from "@/lib/supabase/server"
+import { fetchDevMockMenteeJourneyId, isDevMockRequestUser, resolveRequestUser } from "@/lib/server/dev-auth"
+import { getSupabaseAdminClient } from "@/lib/supabase/admin"
 import type { Appointment, MentorFocus } from "@/lib/data"
 import { withMentorCancellationInbox } from "@/lib/mentor-cancel-inbox"
 import { withMentorPreSessionNoteInbox } from "@/lib/pre-session-note-inbox"
@@ -9,33 +11,45 @@ import { rowCancellationReason, rowCancelledByRaw } from "@/lib/appointment-row-
 
 export default async function DashboardPage() {
   const supabase = await createServerSupabaseClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await resolveRequestUser(supabase)
 
   if (!user) {
     redirect("/login")
   }
 
+  const devMockUser = isDevMockRequestUser(user)
+  const dbClient = devMockUser ? getSupabaseAdminClient() ?? supabase : supabase
+
   const [{ data: profile }, { data: menteeProfile }, { data: mentorProfileRows }] = await Promise.all([
-    supabase
+    dbClient
       .from("profiles")
       .select("full_name,preferred_language")
       .eq("id", user.id)
       .maybeSingle(),
-    supabase
-      .from("mentee_profiles")
-      .select("id,bio,pathway_origin,pathway_destination")
-      .eq("profile_id", user.id)
-      .maybeSingle(),
-    supabase.from("mentor_profiles").select("id").eq("profile_id", user.id).limit(1),
+    devMockUser
+      ? dbClient
+          .from("mentee_profiles")
+          .select("id,bio,pathway_origin,pathway_destination")
+          .eq("profile_id", user.id)
+          .maybeSingle()
+      : supabase
+          .from("mentee_profiles")
+          .select("id,bio,pathway_origin,pathway_destination")
+          .eq("profile_id", user.id)
+          .maybeSingle(),
+    dbClient.from("mentor_profiles").select("id").eq("profile_id", user.id).limit(1),
   ])
+
+  let menteeJourneyId = menteeProfile?.id ?? null
+  if (devMockUser && !menteeJourneyId) {
+    menteeJourneyId = await fetchDevMockMenteeJourneyId()
+  }
 
   const mentorProfile = mentorProfileRows?.[0]
 
   let appointmentRows: unknown[] = []
-  if (menteeProfile?.id) {
-    const { data, error } = await fetchMenteeAppointmentRawRows(supabase, menteeProfile.id)
+  if (menteeJourneyId) {
+    const { data, error } = await fetchMenteeAppointmentRawRows(dbClient, menteeJourneyId)
     if (error) {
       console.error("[dashboard/page] appointments query failed:", error.message)
     }
@@ -110,22 +124,22 @@ export default async function DashboardPage() {
   )
 
   const countByStatus = async (status: Appointment["status"]) => {
-    if (!menteeProfile?.id) return 0
-    const { count } = await supabase
+    if (!menteeJourneyId) return 0
+    const { count } = await dbClient
       .from("appointments")
       .select("id", { count: "exact", head: true })
-      .eq("mentee_journey_id", menteeProfile.id)
+      .eq("mentee_journey_id", menteeJourneyId)
       .eq("status", status)
     return count ?? 0
   }
 
   /** Matches API metrics: closed as happened — excludes only `no_show` (legacy null/mentee/both included). */
   const countActuallyCompletedSessions = async () => {
-    if (!menteeProfile?.id) return 0
-    const { count } = await supabase
+    if (!menteeJourneyId) return 0
+    const { count } = await dbClient
       .from("appointments")
       .select("id", { count: "exact", head: true })
-      .eq("mentee_journey_id", menteeProfile.id)
+      .eq("mentee_journey_id", menteeJourneyId)
       .in("status", ["finished", "completed"])
       .or("completed_by.is.null,completed_by.eq.mentor,completed_by.eq.mentee,completed_by.eq.both")
     return count ?? 0

@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { createBrowserSupabaseClient } from "@/lib/supabase/client"
+import { runDevMockLogin } from "@/lib/dev-mock-login-client"
 
 type OAuthProvider = "google"
 
@@ -19,6 +20,8 @@ function LoginForm() {
   const [email, setEmail] = useState("")
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null)
   const [magicLinkLoading, setMagicLinkLoading] = useState(false)
+  const [devMockLoading, setDevMockLoading] = useState(false)
+  const showDevMockLogin = process.env.NODE_ENV === "development"
 
   const authError = searchParams.get("error")
 
@@ -45,6 +48,22 @@ function LoginForm() {
       toast.error(message)
     } finally {
       setLoadingProvider(null)
+    }
+  }
+
+  const handleDevMockLogin = async () => {
+    setDevMockLoading(true)
+    try {
+      const result = await runDevMockLogin({ redirectTo: safeRedirectNext })
+      if (!result.ok) {
+        toast.error(result.error)
+        return
+      }
+      if (result.warning) {
+        toast.warning(result.warning)
+      }
+    } finally {
+      setDevMockLoading(false)
     }
   }
 
@@ -160,6 +179,24 @@ function LoginForm() {
                 : "Use the email linked to your existing account."}
             </p>
           </div>
+
+          {showDevMockLogin && (
+            <div className="rounded-lg border border-dashed border-border bg-secondary/20 p-3">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Local only: sign in as a test mentee (creates session + mentee profile) so you can book without OAuth.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                className="mt-3 w-full"
+                onClick={handleDevMockLogin}
+                disabled={devMockLoading || loadingProvider !== null || magicLinkLoading}
+              >
+                {devMockLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Dev: Mock sign in as mentee
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

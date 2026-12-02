@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import {
+  fetchDevMockMenteeJourneyId,
+  isDevMockRequestUser,
+  resolveRequestUser,
+} from '@/lib/server/dev-auth';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 import { isSupabaseMissingColumn } from '@/lib/supabase-schema-error';
@@ -119,14 +125,14 @@ function parseAppointmentMentorFocus(
 
 export async function POST(request: Request) {
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const user = await resolveRequestUser(supabase);
 
-  if (authError || !user) {
+  if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  const devMockUser = isDevMockRequestUser(user);
+  const dbClient = devMockUser ? getSupabaseAdminClient() ?? supabase : supabase;
 
   const body = (await request.json().catch(() => ({}))) as {
     mentorProfileId?: string;
@@ -185,18 +191,29 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const { data: menteeProfile, error: menteeError } = await supabase
-    .from('mentee_profiles')
-    .select('id')
-    .eq('profile_id', user.id)
-    .maybeSingle();
+  let menteeJourneyId: string | null = null;
+  if (devMockUser) {
+    menteeJourneyId = await fetchDevMockMenteeJourneyId();
+  } else {
+    const { data: menteeProfile, error: menteeError } = await supabase
+      .from('mentee_profiles')
+      .select('id')
+      .eq('profile_id', user.id)
+      .maybeSingle();
 
-  if (menteeError) {
-    return NextResponse.json({ error: menteeError.message }, { status: 500 });
+    if (menteeError) {
+      return NextResponse.json({ error: menteeError.message }, { status: 500 });
+    }
+    menteeJourneyId = menteeProfile?.id ?? null;
   }
-  if (!menteeProfile?.id) {
+
+  if (!menteeJourneyId) {
     return NextResponse.json(
-      { error: 'Mentee profile not found. Try signing out and back in.' },
+      {
+        error: devMockUser
+          ? 'Dev mentee profile could not sync to database. Check Supabase URL / SERVICE_ROLE_KEY.'
+          : 'Mentee profile not found. Try signing out and back in.',
+      },
       { status: 404 },
     );
   }
@@ -206,14 +223,14 @@ export async function POST(request: Request) {
   const mentorSelectLegacy =
     'id, profile_id, mentor_focus, timezone, preferred_meeting_platform, profiles!inner(full_name, full_name_zh)';
 
-  let { data: mentorRow, error: mentorError } = await supabase
+  let { data: mentorRow, error: mentorError } = await dbClient
     .from('mentor_profiles')
     .select(mentorSelectWithServices)
     .eq('id', mentorProfileId)
     .maybeSingle();
 
   if (mentorError && isSupabaseMissingColumn(mentorError, 'services_offered')) {
-    ;({ data: mentorRow, error: mentorError } = await supabase
+    ;({ data: mentorRow, error: mentorError } = await dbClient
       .from('mentor_profiles')
       .select(mentorSelectLegacy)
       .eq('id', mentorProfileId)
@@ -303,11 +320,11 @@ export async function POST(request: Request) {
     const now = new Date();
     const devTimeSlot = `DEV:${now.toISOString()}`;
     const dateStr = now.toISOString().slice(0, 10);
-    const { data: inserted, error: insertError } = await supabase
+    const { data: inserted, error: insertError } = await dbClient
       .from('appointments')
       .insert({
         mentor_profile_id: mentorProfileId,
-        mentee_journey_id: menteeProfile!.id,
+        mentee_journey_id: menteeJourneyId,
         mentee_profile_id: user.id,
         mentor_display_name: displayName,
         mentor_display_name_zh: displayNameZh ?? null,
@@ -351,7 +368,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: availRows, error: availErr } = await supabase
+  const { data: availRows, error: availErr } = await dbClient
     .from('mentor_availability_slots')
     .select('day,calendar_date,slot_index,is_available')
     .eq('mentor_profile_id', mentorProfileId);
@@ -371,7 +388,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { count: existingCount, error: occErr } = await supabase
+  const { count: existingCount, error: occErr } = await dbClient
     .from('appointments')
     .select('id', { count: 'exact', head: true })
     .eq('mentor_profile_id', mentorProfileId)
@@ -391,7 +408,7 @@ export async function POST(request: Request) {
 
   const insertPayload = {
     mentor_profile_id: mentorProfileId,
-    mentee_journey_id: menteeProfile.id,
+    mentee_journey_id: menteeJourneyId,
     mentee_profile_id: user.id,
     mentor_display_name: displayName,
     mentor_display_name_zh: displayNameZh ?? null,
@@ -408,7 +425,7 @@ export async function POST(request: Request) {
   let inserted: AppointmentInsertedRow | null = null;
   let insertError: { message?: string } | null = null;
 
-  let attempt = await supabase
+  let attempt = await dbClient
     .from('appointments')
     .insert(insertPayload)
     .select(APPOINTMENT_SELECT_WITH_STAGE)
@@ -419,7 +436,7 @@ export async function POST(request: Request) {
 
   if (insertError && isSupabaseMissingColumn(insertError, 'booking_stage')) {
     const { booking_stage: _omit, ...withoutStage } = insertPayload;
-    attempt = await supabase
+    attempt = await dbClient
       .from('appointments')
       .insert(withoutStage)
       .select(APPOINTMENT_SELECT_LEGACY)
@@ -429,7 +446,7 @@ export async function POST(request: Request) {
   }
   if (insertError && isSupabaseMissingColumn(insertError, 'meeting_link')) {
     const { meeting_link: _omitMeeting, ...withoutMeeting } = insertPayload;
-    attempt = await supabase
+    attempt = await dbClient
       .from('appointments')
       .insert(withoutMeeting)
       .select(APPOINTMENT_SELECT_LEGACY_NO_LINK)
@@ -486,14 +503,14 @@ function profilesJoinOne(
 
 export async function GET(request: Request) {
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const user = await resolveRequestUser(supabase);
 
-  if (authError || !user) {
+  if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+
+  const devMockUser = isDevMockRequestUser(user);
+  const dbClient = devMockUser ? getSupabaseAdminClient() ?? supabase : supabase;
 
   const scope =
     new URL(request.url).searchParams.get('scope') === 'mentor'
@@ -737,16 +754,23 @@ export async function GET(request: Request) {
     );
   }
 
-  const { data: menteeProfile, error: menteeError } = await supabase
-    .from('mentee_profiles')
-    .select('id')
-    .eq('profile_id', user.id)
-    .maybeSingle();
+  let menteeJourneyId: string | null = null;
+  if (devMockUser) {
+    menteeJourneyId = await fetchDevMockMenteeJourneyId();
+  } else {
+    const { data: menteeProfile, error: menteeError } = await supabase
+      .from('mentee_profiles')
+      .select('id')
+      .eq('profile_id', user.id)
+      .maybeSingle();
 
-  if (menteeError) {
-    return NextResponse.json({ error: menteeError.message }, { status: 500 });
+    if (menteeError) {
+      return NextResponse.json({ error: menteeError.message }, { status: 500 });
+    }
+    menteeJourneyId = menteeProfile?.id ?? null;
   }
-  if (!menteeProfile?.id) {
+
+  if (!menteeJourneyId) {
     return NextResponse.json(
       {
         appointments: [],
@@ -761,8 +785,8 @@ export async function GET(request: Request) {
   }
 
   const { data: rawRows, error: listErr } = await fetchMenteeAppointmentRawRows(
-    supabase,
-    menteeProfile.id,
+    dbClient,
+    menteeJourneyId,
   );
 
   if (listErr) {
@@ -844,19 +868,19 @@ export async function GET(request: Request) {
   );
 
   const countByStatus = async (status: Appointment['status']) => {
-    const { count } = await supabase
+    const { count } = await dbClient
       .from('appointments')
       .select('id', { count: 'exact', head: true })
-      .eq('mentee_journey_id', menteeProfile.id)
+      .eq('mentee_journey_id', menteeJourneyId)
       .eq('status', status);
     return count ?? 0;
   };
 
   const countActuallyCompletedMentee = async () => {
-    const { count } = await supabase
+    const { count } = await dbClient
       .from('appointments')
       .select('id', { count: 'exact', head: true })
-      .eq('mentee_journey_id', menteeProfile.id)
+      .eq('mentee_journey_id', menteeJourneyId)
       .in('status', ['finished', 'completed'])
       .or('completed_by.is.null,completed_by.eq.mentor,completed_by.eq.mentee,completed_by.eq.both');
     return count ?? 0;

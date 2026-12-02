@@ -15,6 +15,7 @@ import {
   Sunset,
 } from "lucide-react"
 import { toast } from "sonner"
+import { runDevMockLogin } from "@/lib/dev-mock-login-client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -299,6 +300,8 @@ export function AvailabilityGrid({
   const [selectedSlot, setSelectedSlot] = useState<{ dateIso: string; slot: number } | null>(null)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [loginPromptOpen, setLoginPromptOpen] = useState(false)
+  const [devMockLoginLoading, setDevMockLoginLoading] = useState(false)
+  const showDevMockLogin = process.env.NODE_ENV === "development"
   const [message, setMessage] = useState("")
   const [bookingStage, setBookingStage] = useState<BookingStageId>(
     () => defaultBookingStageForDomain(lane) as BookingStageId
@@ -365,6 +368,18 @@ export function AvailabilityGrid({
     setMessage("")
     setMeetingLink("")
     setBookingStage(defaultBookingStageForDomain(lane) as BookingStageId)
+  }
+
+  const handleDevMockLogin = async () => {
+    setDevMockLoginLoading(true)
+    try {
+      const result = await runDevMockLogin()
+      if (!result.ok) {
+        toast.error(result.error)
+      }
+    } finally {
+      setDevMockLoginLoading(false)
+    }
   }
 
   const handleDevBook = async () => {
@@ -1176,13 +1191,27 @@ export function AvailabilityGrid({
               )}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:justify-end">
-            <Button type="button" variant="outline" onClick={() => setLoginPromptOpen(false)}>
-              {t("Not now", "稍後")}
-            </Button>
-            <Button type="button" asChild>
-              <Link href={loginHref}>{t("Go to Login", "前往登入")}</Link>
-            </Button>
+          <DialogFooter className="flex-col gap-2 sm:flex-col sm:items-stretch">
+            {showDevMockLogin && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={devMockLoginLoading}
+                onClick={handleDevMockLogin}
+              >
+                {devMockLoginLoading
+                  ? t("Signing in…", "登入中…")
+                  : t("Dev: Mock sign in (local)", "開發：Mock 登入（本機）")}
+              </Button>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setLoginPromptOpen(false)}>
+                {t("Not now", "稍後")}
+              </Button>
+              <Button type="button" asChild>
+                <Link href={loginHref}>{t("Go to Login", "前往登入")}</Link>
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

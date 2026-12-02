@@ -8,6 +8,7 @@ import type { ReactNode } from "react"
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js"
 import { createBrowserSupabaseClient } from "@/lib/supabase/client"
 import { isSupabaseMissingColumn } from "@/lib/supabase-schema-error"
+import { createDevMockUser, isDevMockUserId } from "@/lib/dev-mock-auth"
 
 type UserMode = "mentee" | "mentor"
 
@@ -138,6 +139,7 @@ export function AppProviders({
     initialAuthUserProp !== undefined ? initialAuthUserProp : null,
   )
   const [authLoading, setAuthLoading] = useState(() => initialAuthUserProp === undefined)
+  const devMockSessionLocked = isDevMockUserId(initialAuthUserProp?.id)
   const supabase = useMemo(() => {
     try {
       return createBrowserSupabaseClient()
@@ -247,6 +249,13 @@ export function AppProviders({
   }, [])
 
   useEffect(() => {
+    if (devMockSessionLocked) {
+      setAuthUser(initialAuthUserProp ?? createDevMockUser())
+      void hydrateMentorState(null)
+      setAuthLoading(false)
+      return
+    }
+
     if (!supabase) {
       setAuthLoading(false)
       return
@@ -269,6 +278,7 @@ export function AppProviders({
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (_event: AuthChangeEvent, session: Session | null) => {
+      if (!mounted) return
       const user = session?.user ?? null
       setAuthUser(user)
       await hydrateMentorState(user)
@@ -279,7 +289,7 @@ export function AppProviders({
       mounted = false
       subscription.unsubscribe()
     }
-  }, [supabase, hydrateMentorState, initialAuthUserProp])
+  }, [supabase, hydrateMentorState, initialAuthUserProp, devMockSessionLocked])
 
   const [notificationCount, setNotificationCount] = useState(0)
   // Must match server first paint (empty); loading localStorage on the client initializer breaks hydration.
@@ -301,14 +311,18 @@ export function AppProviders({
   }, [])
 
   const signOut = useCallback(async () => {
-    if (!supabase) return
-    await supabase.auth.signOut()
+    if (devMockSessionLocked || isDevMockUserId(authUser?.id)) {
+      await fetch("/api/dev/mock-logout", { method: "POST" }).catch(() => undefined)
+    }
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
     setAuthUser(null)
     setUserMode("mentee")
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(USER_MODE_STORAGE_KEY)
     }
-  }, [supabase])
+  }, [supabase, devMockSessionLocked, authUser?.id])
 
   return (
     <I18nProvider>

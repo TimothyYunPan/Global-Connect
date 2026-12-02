@@ -71,6 +71,7 @@ export const ORIGINS = [
   { label: "Hong Kong", labelZh: "香港", flag: "\u{1F1ED}\u{1F1F0}" },
   { label: "Singapore", labelZh: "新加坡", flag: "\u{1F1F8}\u{1F1EC}" },
   { label: "Malaysia", labelZh: "马来西亚", flag: "\u{1F1F2}\u{1F1FE}" },
+  { label: "India", labelZh: "印度", flag: "\u{1F1EE}\u{1F1F3}" },
 ]
 
 export const DESTINATIONS = [
