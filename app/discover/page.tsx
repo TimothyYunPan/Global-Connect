@@ -134,7 +134,13 @@ export default function DiscoverPage() {
         <h1 className="text-2xl font-semibold text-foreground">
           {t("Discover Mentors", "发现导师")}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-2 max-w-2xl text-base text-foreground">
+          {t(
+            "Book a conversation with someone who made your move.",
+            "預約一場對話，和走過你這段路的人聊聊。"
+          )}
+        </p>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           {t(
             "Browse by pathway, industry, or language. Mentors offering both admissions and career help appear as two listings (same person, different focus).",
             "可依路徑、產業或語言瀏覽。若導師同時提供升學與求職諮詢，會以兩筆公開檔呈現（同一人、不同主題）。"

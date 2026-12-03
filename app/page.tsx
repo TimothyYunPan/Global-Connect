@@ -23,8 +23,8 @@ function HeroSection() {
         </h1>
         <p className="mx-auto mt-6 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground">
           {t(
-            "Global Bridge connects you with mentors from the Chinese-speaking diaspora who have navigated visas, education, and careers abroad.",
-            "Global Bridge 連接來自華語圈的導師，他們已成功完成簽證、教育和海外職業發展的全程旅途。"
+            "Global Bridge connects you with international students who have navigated visas, education, and careers abroad.",
+            "Global Bridge 連結已在海外完成簽證、學業與職涯的國際學生。"
           )}
         </p>
         <div className="mt-10 flex items-center justify-center gap-4">

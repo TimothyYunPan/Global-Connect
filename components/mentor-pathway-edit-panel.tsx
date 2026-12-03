@@ -762,7 +762,7 @@ export function MentorPathwayEditPanel({
                 />
                 <div>
                   <Label className="text-sm text-muted-foreground">
-                    {t("Session price (USD)", "單次會談費用（美元）")}
+                    {t("Session rate (USD)", "會談收費（美元）")}
                   </Label>
                   <Input
                     type="number"

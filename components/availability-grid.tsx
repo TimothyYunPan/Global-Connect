@@ -583,14 +583,16 @@ export function AvailabilityGrid({
         </p>
       )}
       {mode === "book" && !bookingBlocked && !listingPausedForBook && (
-        <p className="mb-3 text-sm text-foreground">
-          {typeof sessionPriceCents === "number"
-            ? t(
-                `Session fee ${formatUsdFromCents(sessionPriceCents)}`,
-                `單次會談費用 ${formatUsdFromCents(sessionPriceCents)}`,
-              )
-            : t("Session fee not set yet", "尚未設定會談費用")}
-        </p>
+        typeof sessionPriceCents === "number" ? (
+          <div className="mb-3 flex items-baseline justify-between gap-3 rounded-md border border-border px-3 py-2.5">
+            <span className="text-sm text-muted-foreground">{t("Session rate", "會談收費")}</span>
+            <span className="text-base font-medium text-foreground">{formatUsdFromCents(sessionPriceCents)}</span>
+          </div>
+        ) : (
+          <p className="mb-3 text-sm text-muted-foreground">
+            {t("Session rate not set yet", "尚未設定會談收費")}
+          </p>
+        )
       )}
       {showScheduleTable && (
         <div className="mb-4 space-y-1 text-xs text-muted-foreground">
@@ -1010,7 +1012,7 @@ export function AvailabilityGrid({
                         })()
                       : "—"}
                   </dd>
-                  <dt className="text-muted-foreground">{t("Fee", "費用")}</dt>
+                  <dt className="text-muted-foreground">{t("Rate", "收費")}</dt>
                   <dd className="text-foreground">
                     {typeof sessionPriceCents === "number"
                       ? formatUsdFromCents(sessionPriceCents)
@@ -1291,7 +1293,12 @@ export function AvailabilityGrid({
                   disabled={!message.trim() || bookingSubmitting}
                   className="w-full"
                 >
-                  {t("Continue to payment", "前往付款")}
+                  {typeof sessionPriceCents === "number"
+                    ? t(
+                        `Continue to payment · ${formatUsdFromCents(sessionPriceCents)}`,
+                        `前往付款 · ${formatUsdFromCents(sessionPriceCents)}`,
+                      )
+                    : t("Continue to payment", "前往付款")}
                 </Button>
               </div>
             </>

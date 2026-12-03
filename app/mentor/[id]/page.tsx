@@ -428,7 +428,7 @@ function MentorProfileContent({ id }: { id: string }) {
                   ) : null}
                 </div>
               </div>
-              {canEditAsMentor && (
+              {canEditAsMentor ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -438,6 +438,28 @@ function MentorProfileContent({ id }: { id: string }) {
                 >
                   <PenLine className="h-3.5 w-3.5" />
                   {t('Edit profile', '編輯個人資料')}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  className="h-11 shrink-0 rounded-full px-6 text-sm font-medium"
+                  onClick={() => {
+                    const target = document.getElementById('schedule')
+                    if (!target) return
+                    const top = target.getBoundingClientRect().top + window.scrollY - 80
+                    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                    if (reduceMotion) {
+                      window.scrollTo(0, top)
+                      return
+                    }
+                    const before = window.scrollY
+                    window.scrollTo({ top, behavior: 'smooth' })
+                    window.setTimeout(() => {
+                      if (Math.abs(window.scrollY - before) < 2) window.scrollTo(0, top)
+                    }, 60)
+                  }}
+                >
+                  {t('Book a time', '預約時段')}
                 </Button>
               )}
             </div>
@@ -685,7 +707,7 @@ function MentorProfileContent({ id }: { id: string }) {
           <Separator />
 
           {/* Availability — matrix UI lives in AvailabilityGrid */}
-          <div>
+          <div id="schedule" className="scroll-mt-20">
             <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {t('Schedule a Session', '預約會話')}
             </h2>
