@@ -117,6 +117,7 @@ function buildMentorRecords({
 
     return {
       id: row.id,
+      profileId: row.profile_id,
       name: profileName,
       nameZh: profileNameZh,
       avatar: "",
@@ -387,9 +388,38 @@ export async function fetchMentorsFromDatabase(
     availability: (availability ?? []) as MentorAvailabilityRow[],
   })
   const withTotals = await withCombinedSessionTotals(supabase, mentorProfiles, built)
-  if (lane !== "career") return withTotals
-  const demoCareer = fallbackMentors.filter((mentor) => mentor.id.endsWith("-career"))
-  return [...withTotals, ...demoCareer]
+  const listedNames = new Set(withTotals.map((mentor) => mentor.name.trim().toLowerCase()))
+  if (lane === "study") {
+    const codeStudy = fallbackMentors.filter(
+      (mentor) =>
+        usaDemoIds.has(mentor.id) &&
+        mentor.mentorFocus === "study" &&
+        !listedNames.has(mentor.name.trim().toLowerCase()),
+    )
+    return realMentorsFirst([...withTotals, ...codeStudy])
+  }
+  if (lane !== "career") return realMentorsFirst(withTotals)
+  const demoCareer = fallbackMentors.filter(
+    (mentor) => mentor.id.endsWith("-career") && !listedNames.has(mentor.name.trim().toLowerCase()),
+  )
+  return realMentorsFirst([...withTotals, ...demoCareer])
+}
+
+const usaDemoIds = new Set(["7", "8", "9", "10", "11", "12", "13", "14"])
+
+/** Code fallback listings stay after mentors stored in the database. */
+function isDemoListing(mentor: Mentor): boolean {
+  return /^\d+(-career)?$/.test(mentor.id)
+}
+
+function realMentorsFirst(mentors: Mentor[]): Mentor[] {
+  const real: Mentor[] = []
+  const demo: Mentor[] = []
+  for (const mentor of mentors) {
+    if (isDemoListing(mentor)) demo.push(mentor)
+    else real.push(mentor)
+  }
+  return [...real, ...demo]
 }
 
 /** Load one mentor by primary key — avoids scanning the full table / relying on fallback demo IDs. */

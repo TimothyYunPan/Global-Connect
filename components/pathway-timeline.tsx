@@ -101,31 +101,22 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
     ? "mt-1 line-clamp-2 w-full max-w-full break-words px-0.5 text-center text-[9px] font-medium leading-tight text-foreground [overflow-wrap:anywhere]"
     : "mt-1.5 line-clamp-4 w-full max-w-[6.25rem] break-words px-0.5 text-center text-[10px] font-medium leading-snug text-foreground [overflow-wrap:anywhere] sm:max-w-[8rem]"
   const timeUnderFlagClass = compact
-    ? "mt-1 line-clamp-1 w-full max-w-[3rem] px-0.5 text-center text-[7px] tabular-nums text-muted-foreground"
-    : "mt-1 line-clamp-1 w-full px-0.5 text-center text-[8px] font-normal tabular-nums text-muted-foreground"
+    ? "mt-1 whitespace-nowrap px-0.5 text-center text-[7px] tabular-nums text-muted-foreground"
+    : "mt-1 whitespace-nowrap px-0.5 text-center text-[8px] font-normal tabular-nums text-muted-foreground"
 
-  const colWidth = compact ? "w-[3rem]" : "w-[4.5rem] sm:w-24"
+  const colWidth = compact ? "w-max min-w-12" : "w-max min-w-[4.5rem] sm:min-w-24"
 
   let sawEarlierFlagCountryColumn = false
 
-  // Compact (cards): single row + horizontal scroll. Full profile: wrap to next row, fixed side padding from parent.
-  const scrollSingleRow = compact
+  // One row. Extra icons scroll inside this strip instead of being clipped or wrapped away.
 
   return (
     <div
       className={cn(
-        "w-full min-w-0",
-        scrollSingleRow && "overflow-x-auto [-webkit-overflow-scrolling:touch]"
+        "w-full min-w-0 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
       )}
     >
-      <div
-        className={cn(
-          "flex justify-start gap-0 py-1",
-          scrollSingleRow
-            ? "min-w-min flex-nowrap items-center"
-            : "flex-wrap content-start items-start gap-y-8"
-        )}
-      >
+      <div className="flex min-w-min flex-nowrap items-start justify-start gap-0 py-1">
         {milestones.map((m, i) => {
           const showFlag = Boolean(m.flag) && m.flag !== prevFlag
           if (m.flag) prevFlag = m.flag
@@ -144,7 +135,7 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
               {i > 0 && <PathConnector compact={compact} />}
               {showFlag && m.flag && (
                 <>
-                  <div className={cn("flex min-w-0 shrink-0 flex-col items-center overflow-hidden", colWidth)}>
+                  <div className={cn("flex shrink-0 flex-col items-center", colWidth)}>
                     <div
                       className={cn(
                         "flex shrink-0 items-center justify-center rounded-full border border-border bg-background",
@@ -160,21 +151,21 @@ export function PathwayTimeline({ milestones, variant = "horizontal", compact = 
                   <PathConnector compact={compact} />
                 </>
               )}
-              <div className={cn("flex min-w-0 shrink-0 flex-col items-center overflow-hidden", colWidth)}>
-                <div
-                  className={cn(
-                    "flex shrink-0 items-center justify-center rounded-full border border-border bg-background",
-                    circleClass
+              <div className={cn("flex shrink-0 flex-col items-center", colWidth)}>
+                  <div
+                    className={cn(
+                      "flex shrink-0 items-center justify-center rounded-full border border-border bg-background",
+                      circleClass
+                    )}
+                  >
+                    <span className="text-muted-foreground">{getIcon(m.type)}</span>
+                  </div>
+                  {!compact && (
+                    <p className={labelClass} title={m.label}>
+                      {m.label}
+                    </p>
                   )}
-                >
-                  <span className="text-muted-foreground">{getIcon(m.type)}</span>
                 </div>
-                {!compact && (
-                  <p className={labelClass} title={m.label}>
-                    {m.label}
-                  </p>
-                )}
-              </div>
             </Fragment>
           )
         })}

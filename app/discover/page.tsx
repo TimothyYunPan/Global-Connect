@@ -59,7 +59,7 @@ export default function DiscoverPage() {
     industries: [],
     languages: [],
   })
-  const [laneFilter, setLaneFilter] = useState<"study" | "career">("study")
+  const [laneFilter, setLaneFilter] = useState<"study" | "career">("career")
 
   useEffect(() => {
     let mounted = true

@@ -1,6 +1,6 @@
 # Global Bridge
 
-Global Bridge connects mentees with international students who have already studied or built a career abroad. Mentees search by pathway, industry, and language, read a mentor’s timeline, then book a time.
+Global Bridge connects mentees with people who have already studied or built a career abroad. Mentees search by pathway, industry, and language, read a mentor’s timeline, then book a time.
 
 ## Home
 

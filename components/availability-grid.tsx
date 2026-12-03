@@ -18,6 +18,15 @@ import { toast } from "sonner"
 import { runDevMockLogin } from "@/lib/dev-mock-login-client"
 import { Button } from "@/components/ui/button"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -175,6 +184,18 @@ function meetingLinkHintWhen(
   }
 }
 
+function isAcceptableMeetingLink(
+  link: string,
+  platform: "google_meet" | "zoom" | "both",
+): boolean {
+  const value = link.trim()
+  const isZoom = /^https?:\/\/([a-z0-9-]+\.)?zoom\.us\/.+/i.test(value)
+  const isMeet = /^https?:\/\/meet\.google\.com\/.+/i.test(value)
+  if (platform === "zoom") return isZoom
+  if (platform === "google_meet") return isMeet
+  return isZoom || isMeet
+}
+
 export function AvailabilityGrid({
   availability,
   mentorTimezone,
@@ -321,6 +342,7 @@ export function AvailabilityGrid({
   const [bookingSuccess, setBookingSuccess] = useState(false)
   const [bookingSubmitting, setBookingSubmitting] = useState(false)
   const [meetingLink, setMeetingLink] = useState("")
+  const [meetingLinkWarningOpen, setMeetingLinkWarningOpen] = useState(false)
 
   const preferredPlatformResolved: "google_meet" | "zoom" | "both" =
     mentorPreferredMeetingPlatform === "zoom"
@@ -376,6 +398,7 @@ export function AvailabilityGrid({
     setBookingSuccess(false)
     setMessage("")
     setMeetingLink("")
+    setMeetingLinkWarningOpen(false)
     setBookingStage(defaultBookingStageForDomain(lane) as BookingStageId)
   }
 
@@ -578,7 +601,7 @@ export function AvailabilityGrid({
         <p className="mb-4 rounded-sm border border-border bg-secondary/50 px-3 py-2 text-xs text-muted-foreground">
           {t(
             "This mentor has paused new bookings for this listing. Your existing sessions are unchanged.",
-            "此導師暫停此類型的新預約；既有會話不受影響。"
+            "此導師暫停此類型的新預約；既有會話不受影響。",
           )}
         </p>
       )}
@@ -1039,7 +1062,13 @@ export function AvailabilityGrid({
                     type="button"
                     className="flex-1"
                     disabled={bookingSubmitting}
-                    onClick={() => void handleBook()}
+                    onClick={() => {
+                      if (!isAcceptableMeetingLink(meetingLink, preferredPlatformResolved)) {
+                        setMeetingLinkWarningOpen(true)
+                        return
+                      }
+                      void handleBook()
+                    }}
                   >
                     {bookingSubmitting
                       ? t("Paying...", "付款中…")
@@ -1289,7 +1318,13 @@ export function AvailabilityGrid({
                 </div>
                 <Button
                   type="button"
-                  onClick={() => setBookingStep("pay")}
+                  onClick={() => {
+                    if (!isAcceptableMeetingLink(meetingLink, preferredPlatformResolved)) {
+                      setMeetingLinkWarningOpen(true)
+                      return
+                    }
+                    setBookingStep("pay")
+                  }}
                   disabled={!message.trim() || bookingSubmitting}
                   className="w-full"
                 >
@@ -1305,6 +1340,51 @@ export function AvailabilityGrid({
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={meetingLinkWarningOpen} onOpenChange={setMeetingLinkWarningOpen}>
+        <AlertDialogContent className="border-border sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t(
+                preferredPlatformResolved === "both"
+                  ? "Add a meeting link"
+                  : preferredPlatformResolved === "zoom"
+                    ? "Add a Zoom link"
+                    : "Add a Google Meet link",
+                preferredPlatformResolved === "both"
+                  ? "請先填會議連結"
+                  : preferredPlatformResolved === "zoom"
+                    ? "請先填 Zoom 連結"
+                    : "請先填 Google Meet 連結",
+              )}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(
+                preferredPlatformResolved === "both"
+                  ? "Add a Google Meet or Zoom link before you pay."
+                  : preferredPlatformResolved === "zoom"
+                    ? "Add a Zoom link before you pay."
+                    : "Add a Google Meet link before you pay.",
+                preferredPlatformResolved === "both"
+                  ? "付款前請先貼上 Google Meet 或 Zoom 連結。"
+                  : preferredPlatformResolved === "zoom"
+                    ? "付款前請先貼上 Zoom 連結。"
+                    : "付款前請先貼上 Google Meet 連結。",
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction
+              onClick={() => {
+                setMeetingLinkWarningOpen(false)
+                setBookingStep("details")
+              }}
+            >
+              {t("OK", "知道了")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={loginPromptOpen} onOpenChange={setLoginPromptOpen}>
         <DialogContent className="border-border sm:max-w-md" showCloseButton>

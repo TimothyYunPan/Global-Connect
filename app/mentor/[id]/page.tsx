@@ -39,6 +39,13 @@ import {
   getViewerIanaTimezone,
 } from '@/lib/timezone-display';
 
+/** Study and career listings of one person share a profile id, or a demo id like `1` / `1-career`. */
+function mentorPersonKey(mentor: Mentor): string {
+  const profileId = mentor.profileId?.trim();
+  if (profileId) return profileId;
+  return mentor.id.endsWith('-career') ? mentor.id.slice(0, '-career'.length) : mentor.id;
+}
+
 function displayMentorHeadline(
   mentor: Mentor,
   t: (en: string, zh: string) => string,
@@ -358,6 +365,36 @@ function MentorProfileContent({ id }: { id: string }) {
   const showPathwayLists = educationMs.length > 0 || careerMs.length > 0;
   const showMenteeExtras =
     identityLines.length > 0 || showSchoolCreds || showCompanyCreds;
+  const currentPersonKey = mentorPersonKey(mentor);
+  const similarMentors = (() => {
+    const picked: Mentor[] = [];
+    const indexByPerson = new Map<string, number>();
+    for (const candidate of allMentors) {
+      if (candidate.id === mentor.id) continue;
+      const personKey = mentorPersonKey(candidate);
+      if (personKey === currentPersonKey) continue;
+      if (
+        candidate.industry !== mentor.industry &&
+        candidate.destination !== mentor.destination
+      ) {
+        continue;
+      }
+      const existingIndex = indexByPerson.get(personKey);
+      if (existingIndex === undefined) {
+        indexByPerson.set(personKey, picked.length);
+        picked.push(candidate);
+        continue;
+      }
+      const currentPick = picked[existingIndex];
+      if (
+        currentPick.mentorFocus !== mentor.mentorFocus &&
+        candidate.mentorFocus === mentor.mentorFocus
+      ) {
+        picked[existingIndex] = candidate;
+      }
+    }
+    return picked.slice(0, 3);
+  })();
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 lg:px-8">
@@ -718,9 +755,9 @@ function MentorProfileContent({ id }: { id: string }) {
                     '每格一小時（以上架時區為準）。較深色為開放可預約，點擊切換；已預約格鎖定。',
                   )
                 : t(
-                  'Each square is one hour in this listing’s timezone. Tap a darker square to book.',
-                  '每格為「上架時區」的一小時；點較深色格即可預約。',
-                )}
+                    'Each square is one hour in this listing’s timezone. Tap a darker square to book.',
+                    '每格為「上架時區」的一小時；點較深色格即可預約。',
+                  )}
             </p>
             {canEditAsMentor ? (
               <div className="space-y-4">
@@ -866,15 +903,7 @@ function MentorProfileContent({ id }: { id: string }) {
                 {t('Similar Mentors', '相似導師')}
               </h3>
               <div className="space-y-3">
-                {allMentors
-                  .filter(
-                    (m) =>
-                      m.id !== mentor.id &&
-                      (m.industry === mentor.industry ||
-                        m.destination === mentor.destination),
-                  )
-                  .slice(0, 3)
-                  .map((m) => {
+                {similarMentors.map((m) => {
                     const mInitials = m.name
                       .split(' ')
                       .map((n) => n[0])

@@ -25,33 +25,29 @@ export function MentorCard({ mentor, variant = 'card' }: MentorCardProps) {
   if (variant === 'list') {
     return (
       <Link href={`/mentor/${mentor.id}`} className="block">
-        <div className="group flex items-center gap-5 py-5 transition-colors hover:bg-secondary/50 -mx-4 px-4 rounded-sm">
+        <div className="group flex min-w-0 items-center gap-4 py-5 transition-colors hover:bg-secondary/50 -mx-4 px-4 rounded-sm">
           <Avatar className="h-10 w-10 shrink-0">
             <AvatarFallback className="bg-foreground text-background text-xs font-semibold">
               {initials}
             </AvatarFallback>
           </Avatar>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-sm font-medium text-foreground">
-                {t(mentor.name, mentor.nameZh)}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground truncate">
-              {mentor.company?.trim()
-                ? `${t(mentor.title, mentor.titleZh)}`
-                : t(mentor.title, mentor.titleZh)}
+          <div className="w-36 shrink-0 sm:w-44">
+            <span className="block truncate text-sm font-medium text-foreground">
+              {t(mentor.name, mentor.nameZh)}
+            </span>
+            <p className="truncate text-xs text-muted-foreground">
+              {t(mentor.title, mentor.titleZh)}
             </p>
           </div>
-          <div className="hidden sm:flex items-center gap-1">
+          <div className="hidden min-w-0 flex-1 overflow-x-auto sm:block">
             <PathwayTimeline milestones={mentor.milestones} compact />
           </div>
-          <div className="hidden md:flex items-center gap-2 text-xs text-muted-foreground shrink-0">
+          <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap text-xs text-muted-foreground md:flex">
             {mentor.languages.map((lang) => (
               <span key={lang}>{lang.slice(0, 2).toUpperCase()}</span>
             ))}
           </div>
-          <div className="text-xs text-muted-foreground shrink-0 tabular-nums">
+          <div className="shrink-0 whitespace-nowrap text-right text-xs text-muted-foreground tabular-nums">
             {mentor.sessions} sessions
           </div>
         </div>

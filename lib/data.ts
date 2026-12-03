@@ -1,3 +1,5 @@
+import { usaDemoMentors } from "./demo-usa-mentors.mjs"
+
 export interface Milestone {
   type: "origin" | "education" | "destination" | "career"
   label: string
@@ -15,6 +17,8 @@ export type MentorFocus = "study" | "career"
 
 export interface Mentor {
   id: string
+  /** Account that owns this listing. Study and career rows share one id. */
+  profileId?: string
   name: string
   nameZh: string
   avatar: string
@@ -71,6 +75,8 @@ export const ORIGINS = [
   { label: "Taiwan", labelZh: "台灣", flag: "\u{1F1F9}\u{1F1FC}" },
   { label: "Mainland China", labelZh: "中國大陸", flag: "\u{1F1E8}\u{1F1F3}" },
   { label: "Hong Kong", labelZh: "香港", flag: "\u{1F1ED}\u{1F1F0}" },
+  { label: "Japan", labelZh: "日本", flag: "\u{1F1EF}\u{1F1F5}" },
+  { label: "South Korea", labelZh: "韓國", flag: "\u{1F1F0}\u{1F1F7}" },
   { label: "Singapore", labelZh: "新加坡", flag: "\u{1F1F8}\u{1F1EC}" },
   { label: "Malaysia", labelZh: "馬來西亞", flag: "\u{1F1F2}\u{1F1FE}" },
   { label: "India", labelZh: "印度", flag: "\u{1F1EE}\u{1F1F3}" },
@@ -109,17 +115,10 @@ export function pathwayRegionByFlag(flag: string | undefined | null) {
   return PATHWAY_REGIONS.find((r) => r.flag === flag)
 }
 
-export const LANGUAGES = ["Mandarin", "Cantonese", "English", "Japanese"]
-export const LANGUAGES_ZH = ["華語", "粵語", "英語", "日語"]
+export const LANGUAGES = ["Mandarin", "Cantonese", "English", "Japanese", "Korean"]
+export const LANGUAGES_ZH = ["華語", "粵語", "英語", "日語", "韓語"]
 
-const generateAvailability = (): Record<string, boolean[]> => {
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-  const availability: Record<string, boolean[]> = {}
-  days.forEach((day) => {
-    availability[day] = Array.from({ length: 8 }, () => Math.random() > 0.5)
-  })
-  return availability
-}
+const generateAvailability = (): Record<string, boolean[]> => ({})
 
 const demoMentors: Mentor[] = [
   {
@@ -320,10 +319,14 @@ const demoMentors: Mentor[] = [
     verified: false,
     mentorFocus: "career",
   },
+  ...usaDemoMentors.map((mentor) => ({
+    ...mentor,
+    availability: generateAvailability(),
+  })),
 ]
 
 /** Study demo mentors also listed under Career / Jobs. */
-const demoMentorsAlsoInCareer = new Set(["1", "3", "5"])
+const demoMentorsAlsoInCareer = new Set(["1", "3", "5", "7", "8", "9", "10", "11", "12", "13", "14"])
 
 export const mentors: Mentor[] = [
   ...demoMentors,

@@ -19,7 +19,7 @@ const notoSansSC = Noto_Sans_SC({
 
 export const metadata: Metadata = {
   title: 'Global Bridge - Find a Mentor Who Has Walked Your Path',
-  description: 'Connect with international students who have navigated visas, education, and careers abroad.',
+  description: 'Connect with people who have navigated visas, education, and careers abroad.',
   icons: {
     icon: [
       {
