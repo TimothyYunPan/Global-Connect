@@ -253,6 +253,7 @@ export function MentorPathwayEditPanel({
     credentialSchools: "",
     credentialCompanies: "",
     preferredMeetingPlatform: "google_meet" as "google_meet" | "zoom" | "both",
+    sessionPriceDollars: "",
   })
 
   const [milestones, setMilestones] = useState<Milestone[]>([])
@@ -326,6 +327,10 @@ export function MentorPathwayEditPanel({
               : row.preferredMeetingPlatform === "both"
                 ? "both"
                 : "google_meet") as "google_meet" | "zoom" | "both",
+            sessionPriceDollars:
+              typeof row.sessionPriceCents === "number" && Number.isFinite(row.sessionPriceCents)
+                ? String(row.sessionPriceCents / 100)
+                : "",
           }
           if (fromMs) {
             return {
@@ -559,6 +564,18 @@ export function MentorPathwayEditPanel({
       if (wantStudy) mentorFociForSave.push("study")
       if (wantCareer) mentorFociForSave.push("career")
 
+      const priceRaw = profile.sessionPriceDollars.trim()
+      let sessionPriceCents: number | null = null
+      if (priceRaw) {
+        const dollars = Number(priceRaw)
+        if (!Number.isFinite(dollars) || dollars < 0 || dollars > 10000) {
+          toast.error(t("Enter a session price between 0 and 10,000 USD.", "請輸入 0 到 10,000 美元之間的費用。"))
+          setSubmitting(false)
+          return
+        }
+        sessionPriceCents = Math.round(dollars * 100)
+      }
+
       const body: Record<string, unknown> = {
         name: profile.name,
         role: roleOut,
@@ -574,6 +591,7 @@ export function MentorPathwayEditPanel({
         credentialCompanies: profile.credentialCompanies,
         preferredMeetingPlatform: profile.preferredMeetingPlatform,
         mentorFoci: mentorFociForSave,
+        sessionPriceCents,
       }
 
       if (wizardPublicBundle) {
@@ -742,6 +760,29 @@ export function MentorPathwayEditPanel({
                   }
                   t={t}
                 />
+                <div>
+                  <Label className="text-sm text-muted-foreground">
+                    {t("Session price (USD)", "單次會談費用（美元）")}
+                  </Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={1}
+                    inputMode="decimal"
+                    value={profile.sessionPriceDollars}
+                    onChange={(e) =>
+                      setProfile((prev) => ({ ...prev, sessionPriceDollars: e.target.value }))
+                    }
+                    placeholder={t("e.g. 40", "例：40")}
+                    className="mt-1 max-w-[12rem] border-border"
+                  />
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                    {t(
+                      "Mentees see this amount and confirm payment before the request is sent. No charge is processed yet.",
+                      "學員會先看到這個金額，按下付款後預約才會送出。目前不會真的扣款。",
+                    )}
+                  </p>
+                </div>
                 <OptionalProfileExtras
                   showSchoolOffers={showSchoolOfferFields}
                   showCompanyOffers={showCompanyOfferFields}

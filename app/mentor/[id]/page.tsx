@@ -746,6 +746,7 @@ function MentorProfileContent({ id }: { id: string }) {
                   mentorPreferredMeetingPlatform={
                     mentor.preferredMeetingPlatform ?? 'google_meet'
                   }
+                  sessionPriceCents={mentor.sessionPriceCents}
                   blockSelfBooking={viewerOwnsProfile}
                   hideSelfBookingBanner={viewerOwnsProfile}
                   listingAcceptsBookings={mentor.servicesOffered !== false}

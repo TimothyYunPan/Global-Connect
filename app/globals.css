@@ -39,6 +39,42 @@
   --sidebar-ring: #000000;
 }
 
+.dark {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #111111;
+  --card-foreground: #fafafa;
+  --popover: #111111;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #0a0a0a;
+  --secondary: #171717;
+  --secondary-foreground: #fafafa;
+  --muted: #171717;
+  --muted-foreground: #a1a1aa;
+  --accent: #171717;
+  --accent-foreground: #fafafa;
+  --destructive: #ef4444;
+  --destructive-foreground: #fafafa;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #fafafa;
+  --chart-1: #fafafa;
+  --chart-2: #a1a1aa;
+  --chart-3: #71717a;
+  --chart-4: #3f3f46;
+  --chart-5: #27272a;
+  --sidebar: #111111;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #fafafa;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent: #171717;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #27272a;
+  --sidebar-ring: #fafafa;
+}
+
 @theme inline {
   --font-sans: 'Inter', 'Geist', sans-serif;
   --font-mono: 'Geist Mono', 'Geist Mono Fallback';
@@ -86,5 +122,72 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+/* Registered colors can interpolate. Unregistered variables snap, and transitioning
+   background-color while a variable changes can leave the page stuck on the old color. */
+@property --background { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --foreground { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --card { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --card-foreground { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --popover { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --popover-foreground { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --primary { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --primary-foreground { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --secondary { syntax: "<color>"; inherits: true; initial-value: #fafafa; }
+@property --secondary-foreground { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #fafafa; }
+@property --muted-foreground { syntax: "<color>"; inherits: true; initial-value: #71717a; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #fafafa; }
+@property --accent-foreground { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --destructive { syntax: "<color>"; inherits: true; initial-value: #ef4444; }
+@property --destructive-foreground { syntax: "<color>"; inherits: true; initial-value: #ef4444; }
+@property --border { syntax: "<color>"; inherits: true; initial-value: #e4e4e7; }
+@property --input { syntax: "<color>"; inherits: true; initial-value: #e4e4e7; }
+@property --ring { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --sidebar { syntax: "<color>"; inherits: true; initial-value: #fafafa; }
+@property --sidebar-foreground { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --sidebar-primary { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --sidebar-primary-foreground { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --sidebar-accent { syntax: "<color>"; inherits: true; initial-value: #f4f4f5; }
+@property --sidebar-accent-foreground { syntax: "<color>"; inherits: true; initial-value: #000000; }
+@property --sidebar-border { syntax: "<color>"; inherits: true; initial-value: #e4e4e7; }
+@property --sidebar-ring { syntax: "<color>"; inherits: true; initial-value: #000000; }
+
+html.theme-switching {
+  transition:
+    --background 420ms ease,
+    --foreground 420ms ease,
+    --card 420ms ease,
+    --card-foreground 420ms ease,
+    --popover 420ms ease,
+    --popover-foreground 420ms ease,
+    --primary 420ms ease,
+    --primary-foreground 420ms ease,
+    --secondary 420ms ease,
+    --secondary-foreground 420ms ease,
+    --muted 420ms ease,
+    --muted-foreground 420ms ease,
+    --accent 420ms ease,
+    --accent-foreground 420ms ease,
+    --destructive 420ms ease,
+    --destructive-foreground 420ms ease,
+    --border 420ms ease,
+    --input 420ms ease,
+    --ring 420ms ease,
+    --sidebar 420ms ease,
+    --sidebar-foreground 420ms ease,
+    --sidebar-primary 420ms ease,
+    --sidebar-primary-foreground 420ms ease,
+    --sidebar-accent 420ms ease,
+    --sidebar-accent-foreground 420ms ease,
+    --sidebar-border 420ms ease,
+    --sidebar-ring 420ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-switching {
+    transition: none;
   }
 }

@@ -38,6 +38,7 @@ type MentorProfileRow = {
   credential_schools?: string | null
   credential_companies?: string | null
   preferred_meeting_platform?: string | null
+  session_price_cents?: number | null
   profiles: {
     full_name: string
     full_name_zh: string | null
@@ -169,6 +170,10 @@ function buildMentorRecords({
             ? "both"
             : "google_meet",
       servicesOffered: row.services_offered !== false,
+      sessionPriceCents:
+        typeof row.session_price_cents === "number" && Number.isFinite(row.session_price_cents)
+          ? Math.max(0, Math.round(row.session_price_cents))
+          : null,
     }
   })
 }
@@ -260,30 +265,39 @@ export async function fetchMentorsFromDatabase(
   }
 
   const selectWithFocus =
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,session_price_cents,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+  const selectWithFocusNoPrice =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectWithFocusNoServices =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectLegacy =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
 
-  let mentorsQuery = supabase
-    .from("mentor_profiles")
-    .select(selectWithFocus)
-    .eq("is_active", true)
-    .eq("services_offered", true)
-    .order("sessions_count", {
-      ascending: false,
-    })
+  const buildMentorListQuery = (select: string) => {
+    let mentorsQuery = supabase
+      .from("mentor_profiles")
+      .select(select)
+      .eq("is_active", true)
+      .eq("services_offered", true)
+      .order("sessions_count", {
+        ascending: false,
+      })
 
-  if (lane === "study" || lane === "career") {
-    mentorsQuery = mentorsQuery.eq("mentor_focus", lane)
+    if (lane === "study" || lane === "career") {
+      mentorsQuery = mentorsQuery.eq("mentor_focus", lane)
+    }
+
+    if (typeof limit === "number") {
+      mentorsQuery = mentorsQuery.limit(limit)
+    }
+
+    return mentorsQuery
   }
 
-  if (typeof limit === "number") {
-    mentorsQuery = mentorsQuery.limit(limit)
+  let primary = await buildMentorListQuery(selectWithFocus)
+  if (primary.error && isSupabaseMissingColumn(primary.error, "session_price_cents")) {
+    primary = await buildMentorListQuery(selectWithFocusNoPrice)
   }
-
-  const primary = await mentorsQuery
   let mentorProfilesData: MentorProfileRow[] | null =
     (primary.data as MentorProfileRow[] | null) ?? null
   let mentorsError = primary.error
@@ -392,6 +406,8 @@ export async function fetchMentorByIdFromDatabase(
   const includeInactive = options?.includeInactive === true
 
   const selectWithFocus =
+    "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,session_price_cents,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+  const selectWithFocusNoPrice =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,services_offered,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
   const selectWithFocusNoServices =
     "id,profile_id,title,title_zh,company,origin,origin_flag,destination,destination_flag,industry,timezone,rating,sessions_count,is_active,is_verified,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
@@ -417,6 +433,9 @@ export async function fetchMentorByIdFromDatabase(
   }
 
   let attempt = await queryRow(selectWithFocus)
+  if (attempt.error && isSupabaseMissingColumn(attempt.error, "session_price_cents")) {
+    attempt = await queryRow(selectWithFocusNoPrice)
+  }
 
   if (attempt.error && isSupabaseMissingColumn(attempt.error, "services_offered")) {
     attempt = await queryRow(selectWithFocusNoServices)

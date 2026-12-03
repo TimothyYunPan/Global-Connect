@@ -1,12 +1,13 @@
 'use client'
 
+import { useTheme } from 'next-themes'
 import { Toaster as Sonner, ToasterProps } from 'sonner'
 
-/** Fixed theme avoids SSR/client mismatch from `next-themes` without a root `ThemeProvider`. */
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { resolvedTheme } = useTheme()
   return (
     <Sonner
-      theme="system"
+      theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
       className="toaster group"
       style={
         {

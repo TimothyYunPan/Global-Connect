@@ -77,6 +77,8 @@ interface AvailabilityGridProps {
   credentialSchools?: string | null
   credentialCompanies?: string | null
   mentorPreferredMeetingPlatform?: "google_meet" | "zoom" | "both" | null
+  /** Session fee in USD cents. Null or omitted means the mentor has not set one. */
+  sessionPriceCents?: number | null
   /** When true, visiting user owns this mentor profile — booking is disabled. */
   blockSelfBooking?: boolean
   /** When true with `blockSelfBooking`, slots stay disabled but the explanatory banner is hidden (e.g. own public profile). */
@@ -118,6 +120,10 @@ function sectionDividerIcon(slotIndex: number) {
   if (slotIndex === 12) return Sun
   if (slotIndex === 18) return Sunset
   return null
+}
+
+function formatUsdFromCents(cents: number): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100)
 }
 
 function shortDateLabel(dateIso: string): string {
@@ -179,6 +185,7 @@ export function AvailabilityGrid({
   credentialSchools,
   credentialCompanies,
   mentorPreferredMeetingPlatform = "google_meet",
+  sessionPriceCents = null,
   blockSelfBooking = false,
   hideSelfBookingBanner = false,
   listingAcceptsBookings = true,
@@ -299,6 +306,7 @@ export function AvailabilityGrid({
 
   const [selectedSlot, setSelectedSlot] = useState<{ dateIso: string; slot: number } | null>(null)
   const [bookingOpen, setBookingOpen] = useState(false)
+  const [bookingStep, setBookingStep] = useState<"details" | "pay">("details")
   const [loginPromptOpen, setLoginPromptOpen] = useState(false)
   const [devMockLoginLoading, setDevMockLoginLoading] = useState(false)
   const showDevMockLogin = process.env.NODE_ENV === "development"
@@ -364,6 +372,7 @@ export function AvailabilityGrid({
     }
     setSelectedSlot({ dateIso: col.dateIso, slot: slotIndex })
     setBookingOpen(true)
+    setBookingStep("details")
     setBookingSuccess(false)
     setMessage("")
     setMeetingLink("")
@@ -571,6 +580,16 @@ export function AvailabilityGrid({
             "This mentor has paused new bookings for this listing. Your existing sessions are unchanged.",
             "此導師暫停此類型的新預約；既有會話不受影響。"
           )}
+        </p>
+      )}
+      {mode === "book" && !bookingBlocked && !listingPausedForBook && (
+        <p className="mb-3 text-sm text-foreground">
+          {typeof sessionPriceCents === "number"
+            ? t(
+                `Session fee ${formatUsdFromCents(sessionPriceCents)}`,
+                `單次會談費用 ${formatUsdFromCents(sessionPriceCents)}`,
+              )
+            : t("Session fee not set yet", "尚未設定會談費用")}
         </p>
       )}
       {showScheduleTable && (
@@ -928,7 +947,13 @@ export function AvailabilityGrid({
       )}
 
       {/* Booking Dialog */}
-      <Dialog open={bookingOpen} onOpenChange={setBookingOpen}>
+      <Dialog
+        open={bookingOpen}
+        onOpenChange={(open) => {
+          setBookingOpen(open)
+          if (!open) setBookingStep("details")
+        }}
+      >
         <DialogContent className="sm:max-w-lg border-border max-h-[90vh] overflow-y-auto">
           {bookingSuccess ? (
             <div className="py-8 text-center">
@@ -945,6 +970,84 @@ export function AvailabilityGrid({
                 )}
               </p>
             </div>
+          ) : bookingStep === "pay" ? (
+            <>
+              <DialogHeader className="gap-3">
+                <DialogTitle className="text-base font-medium">{t("Payment", "付款")}</DialogTitle>
+                <DialogDescription className="text-left text-sm leading-relaxed">
+                  {t(
+                    "The request is sent only after you pay. No card is charged yet.",
+                    "按下付款後，這筆預約才會送出。目前不會真的扣款。",
+                  )}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <dl className="grid grid-cols-[4.25rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 border-t border-border pt-3 text-sm leading-5">
+                  <dt className="text-muted-foreground">{t("With", "對象")}</dt>
+                  <dd className="font-medium text-foreground">{mentorName}</dd>
+                  <dt className="text-muted-foreground">{t("When", "時間")}</dt>
+                  <dd className="text-foreground">
+                    {selectedSlot
+                      ? (() => {
+                          const inst = slotStartInstantUtc(selectedSlot.dateIso, selectedSlot.slot, columnTz)
+                          const en = inst.toLocaleString("en-US", {
+                            timeZone: viewerIanaTz,
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })
+                          const zh = inst.toLocaleString("zh-TW", {
+                            timeZone: viewerIanaTz,
+                            weekday: "short",
+                            month: "numeric",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })
+                          return t(en, zh)
+                        })()
+                      : "—"}
+                  </dd>
+                  <dt className="text-muted-foreground">{t("Fee", "費用")}</dt>
+                  <dd className="text-foreground">
+                    {typeof sessionPriceCents === "number"
+                      ? formatUsdFromCents(sessionPriceCents)
+                      : t("Not set", "尚未設定")}
+                  </dd>
+                </dl>
+                <div className="rounded-md border border-border px-4 py-4">
+                  <p className="text-xs text-muted-foreground">{t("Amount due", "應付金額")}</p>
+                  <p className="mt-1 text-2xl font-medium tracking-tight text-foreground">
+                    {typeof sessionPriceCents === "number" ? formatUsdFromCents(sessionPriceCents) : "—"}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="border-border"
+                    disabled={bookingSubmitting}
+                    onClick={() => setBookingStep("details")}
+                  >
+                    {t("Back", "返回")}
+                  </Button>
+                  <Button
+                    type="button"
+                    className="flex-1"
+                    disabled={bookingSubmitting}
+                    onClick={() => void handleBook()}
+                  >
+                    {bookingSubmitting
+                      ? t("Paying...", "付款中…")
+                      : typeof sessionPriceCents === "number"
+                        ? t(`Pay ${formatUsdFromCents(sessionPriceCents)}`, `付款 ${formatUsdFromCents(sessionPriceCents)}`)
+                        : t("Confirm request", "確認預約")}
+                  </Button>
+                </div>
+              </div>
+            </>
           ) : (
             <>
               <DialogHeader className="gap-3">
@@ -1183,13 +1286,12 @@ export function AvailabilityGrid({
                   </p>
                 </div>
                 <Button
-                  onClick={() => void handleBook()}
+                  type="button"
+                  onClick={() => setBookingStep("pay")}
                   disabled={!message.trim() || bookingSubmitting}
                   className="w-full"
                 >
-                  {bookingSubmitting
-                    ? t("Sending...", "發送中…")
-                    : t("Send Request", "发送请求")}
+                  {t("Continue to payment", "前往付款")}
                 </Button>
               </div>
             </>

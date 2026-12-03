@@ -60,6 +60,8 @@ interface MentorOnboardingPayload {
   /** Applied to every mentor_profiles row for this user (Discover languages). */
   mentorLanguages?: string[]
   preferredMeetingPlatform?: "google_meet" | "zoom" | "both"
+  /** Session fee in USD cents. Null clears it. */
+  sessionPriceCents?: number | null
   /**
    * Saved to `profiles.linkedin_url`. Required on first mentor application (no `mentor_profiles` yet);
    * optional when the user already has a mentor listing — server keeps the stored URL if omitted.
@@ -77,6 +79,14 @@ function normalizeMentorFoci(payload: Partial<MentorOnboardingPayload>): ("study
   }
   const single = payload.mentorFocus === "career" ? "career" : "study"
   return [single]
+}
+
+function parseSessionPriceCents(value: unknown): number | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === "") return null
+  const n = typeof value === "number" ? value : Number(value)
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) return undefined
+  return Math.round(n)
 }
 
 function isValidPayload(payload: Partial<MentorOnboardingPayload>): payload is MentorOnboardingPayload {
@@ -362,6 +372,8 @@ export async function GET(request: Request) {
     const focus = focusParam === "career" ? "career" : "study"
 
     const selectDual =
+      "id,title,title_zh,company,origin,destination,timezone,industry,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,session_price_cents,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
+    const selectDualNoPrice =
       "id,title,title_zh,company,origin,destination,timezone,industry,mentor_focus,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
     const selectLegacy =
       "id,title,title_zh,company,origin,destination,timezone,industry,identity_status,credential_schools,credential_companies,preferred_meeting_platform,profiles!inner(full_name,full_name_zh,bio,bio_zh)"
@@ -380,6 +392,15 @@ export async function GET(request: Request) {
         .eq("id", mentorProfileIdParam)
         .eq("profile_id", user.id)
         .maybeSingle()
+
+      if (byId.error && isSupabaseMissingColumn(byId.error, "session_price_cents")) {
+        byId = await supabase
+          .from("mentor_profiles")
+          .select(selectDualNoPrice)
+          .eq("id", mentorProfileIdParam)
+          .eq("profile_id", user.id)
+          .maybeSingle()
+      }
 
       if (byId.error && isSupabaseMissingColumn(byId.error, "mentor_focus")) {
         byId = await supabase
@@ -417,12 +438,21 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "Mentor listing not found." }, { status: 404 })
       }
     } else {
-      const byFocus = await supabase
+      let byFocus = await supabase
         .from("mentor_profiles")
         .select(selectDual)
         .eq("profile_id", user.id)
         .eq("mentor_focus", focus)
         .maybeSingle()
+
+      if (byFocus.error && isSupabaseMissingColumn(byFocus.error, "session_price_cents")) {
+        byFocus = await supabase
+          .from("mentor_profiles")
+          .select(selectDualNoPrice)
+          .eq("profile_id", user.id)
+          .eq("mentor_focus", focus)
+          .maybeSingle()
+      }
 
       if (byFocus.error && isSupabaseMissingColumn(byFocus.error, "mentor_focus")) {
         const retry = await supabase
@@ -700,6 +730,10 @@ export async function GET(request: Request) {
             : mp.preferred_meeting_platform === "both"
               ? "both"
               : "google_meet",
+        sessionPriceCents:
+          typeof mp.session_price_cents === "number" && Number.isFinite(mp.session_price_cents)
+            ? Math.max(0, Math.round(mp.session_price_cents))
+            : null,
         mentorTags,
       })
   } catch (error) {
@@ -1122,6 +1156,8 @@ export async function POST(request: Request) {
 
     /** Dual `(profile_id, mentor_focus)` schema only — legacy single-row upsert cannot remove a focus. */
     let usedLegacySingleRowMentorProfile = false
+    const savedMentorIds: string[] = []
+    const sessionPriceCents = parseSessionPriceCents(payload.sessionPriceCents)
 
     for (const mentorFocus of foci) {
       const titles = await resolveMentorListingTitles(supabase, user.id, mentorFocus, payload, {
@@ -1257,6 +1293,7 @@ export async function POST(request: Request) {
         }
 
         primaryMentorId = legacyRow.id as string
+        savedMentorIds.push(primaryMentorId)
         const milestoneErr = await applyMilestonesForMentor(primaryMentorId)
         if (milestoneErr) {
           return NextResponse.json({ error: milestoneErr }, { status: 500 })
@@ -1282,6 +1319,7 @@ export async function POST(request: Request) {
       }
 
       const mentorId = mentorData.id as string
+      savedMentorIds.push(mentorId)
       if (mentorFocus === "study" || !primaryMentorId) {
         primaryMentorId = mentorId
       }
@@ -1319,6 +1357,17 @@ export async function POST(request: Request) {
           })
           return NextResponse.json({ error: pauseErr.message }, { status: 500 })
         }
+      }
+    }
+
+    if (sessionPriceCents !== undefined && savedMentorIds.length > 0) {
+      const { error: priceErr } = await supabase
+        .from("mentor_profiles")
+        .update({ session_price_cents: sessionPriceCents })
+        .in("id", savedMentorIds)
+      if (priceErr && !isSupabaseMissingColumn(priceErr, "session_price_cents")) {
+        logSupabaseError("mentor_profiles.session_price", priceErr, { userId: user.id, requestId })
+        return NextResponse.json({ error: priceErr.message }, { status: 500 })
       }
     }
 

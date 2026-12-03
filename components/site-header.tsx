@@ -2,7 +2,9 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Menu, X, ArrowLeftRight, Bell, Loader2 } from "lucide-react"
+import { Menu, X, ArrowLeftRight, Bell, Loader2, Moon, Sun } from "lucide-react"
+import { useTheme } from "next-themes"
+import { useEffect } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -18,6 +20,54 @@ import { useI18n } from "@/lib/i18n"
 import { useAppContext } from "@/components/app-providers"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
+
+function ThemeToggle() {
+  const { t } = useI18n()
+  const { resolvedTheme, setTheme } = useTheme()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  const isDark = mounted && resolvedTheme === "dark"
+
+  const toggleTheme = () => {
+    const next = isDark ? "light" : "dark"
+    const root = document.documentElement
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (reduceMotion) {
+      setTheme(next)
+      return
+    }
+    root.classList.add("theme-switching")
+    window.setTimeout(() => root.classList.remove("theme-switching"), 480)
+    // Let the transition rule paint before the colors change, or the switch snaps.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => setTheme(next))
+    })
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      className="rounded-sm p-1 text-muted-foreground transition-colors hover:text-foreground"
+      aria-label={isDark ? t("Switch to light mode", "切換白天模式") : t("Switch to night mode", "切換深夜模式")}
+    >
+      <span className="relative block h-4 w-4">
+        <Sun
+          className={cn(
+            "absolute inset-0 h-4 w-4 transition-all duration-300",
+            isDark ? "scale-100 rotate-0 opacity-100" : "scale-75 rotate-90 opacity-0"
+          )}
+        />
+        <Moon
+          className={cn(
+            "absolute inset-0 h-4 w-4 transition-all duration-300",
+            isDark ? "scale-75 -rotate-90 opacity-0" : "scale-100 rotate-0 opacity-100"
+          )}
+        />
+      </span>
+    </button>
+  )
+}
 
 export function SiteHeader() {
   const { locale, setLocale, t } = useI18n()
@@ -207,6 +257,7 @@ export function SiteHeader() {
             </>
           )}
 
+          <ThemeToggle />
           {/* Language toggle */}
           <button
             onClick={() => setLocale(locale === "en" ? "zh" : "en")}
@@ -259,6 +310,7 @@ export function SiteHeader() {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          <ThemeToggle />
           <button
             onClick={() => setLocale(locale === "en" ? "zh" : "en")}
             className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"

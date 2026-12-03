@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Inter, Noto_Sans_SC } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { AppProviders } from '@/components/app-providers'
+import { ThemeProvider } from '@/components/theme-provider'
 import { resolveInitialAuthUser } from '@/lib/server/dev-auth'
 import './globals.css'
 
@@ -50,11 +51,13 @@ export default async function RootLayout({
   const initialAuthUser = await resolveInitialAuthUser()
 
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className={`${inter.variable} ${notoSansSC.variable} font-sans antialiased`}>
-        <AppProviders initialAuthUser={initialAuthUser}>
-          {children}
-        </AppProviders>
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
+          <AppProviders initialAuthUser={initialAuthUser}>
+            {children}
+          </AppProviders>
+        </ThemeProvider>
         <Analytics />
       </body>
     </html>

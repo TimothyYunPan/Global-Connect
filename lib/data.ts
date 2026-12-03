@@ -60,6 +60,8 @@ export interface Mentor {
    * Omitted / true = accepting requests for this study/career listing.
    */
   servicesOffered?: boolean
+  /** Mentor-set session fee in USD cents. Null or omitted means not set. */
+  sessionPriceCents?: number | null
 }
 
 export const INDUSTRIES = ["Tech", "Finance", "Design", "Healthcare", "Education", "Consulting"]
@@ -148,6 +150,7 @@ const demoMentors: Mentor[] = [
     timezone: "America/Los_Angeles",
     rating: 4.9,
     sessions: 128,
+    sessionPriceCents: 4500,
     active: true,
     verified: true,
     mentorFocus: "study",
@@ -180,6 +183,7 @@ const demoMentors: Mentor[] = [
     timezone: "Europe/London",
     rating: 4.8,
     sessions: 92,
+    sessionPriceCents: 4000,
     active: true,
     verified: true,
     mentorFocus: "career",
@@ -212,6 +216,7 @@ const demoMentors: Mentor[] = [
     timezone: "America/New_York",
     rating: 4.7,
     sessions: 65,
+    sessionPriceCents: 6000,
     active: true,
     verified: false,
     mentorFocus: "study",
@@ -244,6 +249,7 @@ const demoMentors: Mentor[] = [
     timezone: "Asia/Tokyo",
     rating: 4.9,
     sessions: 47,
+    sessionPriceCents: 5000,
     active: true,
     verified: true,
     mentorFocus: "career",
@@ -276,6 +282,7 @@ const demoMentors: Mentor[] = [
     timezone: "America/Toronto",
     rating: 4.6,
     sessions: 38,
+    sessionPriceCents: 5500,
     active: false,
     verified: true,
     mentorFocus: "study",
@@ -308,6 +315,7 @@ const demoMentors: Mentor[] = [
     timezone: "Europe/Berlin",
     rating: 4.8,
     sessions: 55,
+    sessionPriceCents: 3500,
     active: true,
     verified: false,
     mentorFocus: "career",
